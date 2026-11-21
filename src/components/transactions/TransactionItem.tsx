@@ -6,11 +6,17 @@ import type { TransactionWithRelations } from '../../lib/types'
 
 interface TransactionItemProps {
   transaction: TransactionWithRelations
+  hideAmount?: boolean
   onEdit?: (transaction: TransactionWithRelations) => void
   onDelete?: (transaction: TransactionWithRelations) => void
 }
 
-export function TransactionItem({ transaction, onEdit, onDelete }: TransactionItemProps) {
+export function TransactionItem({
+  transaction,
+  hideAmount = false,
+  onEdit,
+  onDelete,
+}: TransactionItemProps) {
   const isIncome = transaction.type === 'income'
   const isTransfer = transaction.type === 'transfer'
 
@@ -59,8 +65,7 @@ export function TransactionItem({ transaction, onEdit, onDelete }: TransactionIt
 
       <div className="text-right">
         <p className={cn('num whitespace-nowrap text-sm font-semibold', amountTone)}>
-          {amountPrefix}
-          {formatIDR(transaction.amount)}
+          {hideAmount ? '••••••' : `${amountPrefix}${formatIDR(transaction.amount)}`}
         </p>
         <p className="text-xs text-slate-400 dark:text-slate-500">{formatDate(transaction.date)}</p>
       </div>

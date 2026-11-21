@@ -14,6 +14,7 @@ import {
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { format } from 'date-fns'
+import { BrandMark } from '../BrandMark'
 import { cn } from '../../lib/cn'
 import { useAuth } from '../../context/AuthContext'
 import { useTheme } from '../../context/ThemeContext'
@@ -40,7 +41,7 @@ function Brand({ compact = false }: { compact?: boolean }) {
   return (
     <div className="flex items-center gap-2.5">
       <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-blue-500 to-blue-600 text-white shadow-lg shadow-blue-600/30">
-        <Wallet className="h-[18px] w-[18px]" />
+        <BrandMark className="h-[18px] w-[18px]" />
       </div>
       <div className="leading-tight">
         <p className="font-display text-sm font-bold tracking-tight text-slate-900 dark:text-slate-100">

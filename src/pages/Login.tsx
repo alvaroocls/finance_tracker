@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { Navigate, useLocation } from 'react-router-dom'
 import { AlertCircle, BarChart3, CheckCircle2, Eye, EyeOff, Target, Wallet } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
+import { BrandMark } from '../components/BrandMark'
 import { Button } from '../components/ui/Button'
 import { Input } from '../components/ui/Input'
 import { Label } from '../components/ui/Label'
@@ -75,7 +76,7 @@ export function Login() {
 
           <div className="relative flex items-center gap-2.5">
             <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/15 ring-1 ring-white/25">
-              <Wallet className="h-[18px] w-[18px]" />
+              <BrandMark className="h-[18px] w-[18px]" />
             </div>
             <div className="leading-tight">
               <p className="font-display text-sm font-bold tracking-tight">Finance Tracker</p>
@@ -114,7 +115,7 @@ export function Login() {
         <div className="min-w-0 p-6 sm:p-8">
           <div className="mb-6 flex items-center gap-2.5 lg:hidden">
             <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-blue-500 to-blue-600 text-white shadow-lg shadow-blue-600/30">
-              <Wallet className="h-[18px] w-[18px]" />
+              <BrandMark className="h-[18px] w-[18px]" />
             </div>
             <p className="font-display text-sm font-bold tracking-tight text-slate-900 dark:text-slate-100">
               Finance Tracker
