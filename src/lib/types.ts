@@ -1,0 +1,106 @@
+export type AccountType = 'cash' | 'bank' | 'ewallet' | 'credit_card'
+export type CategoryType = 'income' | 'expense'
+export type TransactionType = 'income' | 'expense' | 'transfer'
+
+export interface Profile {
+  id: string
+  email: string | null
+  display_name: string | null
+  currency: string
+  created_at: string
+}
+
+export interface Account {
+  id: string
+  user_id: string
+  name: string
+  type: AccountType
+  opening_balance: number
+  color: string
+  archived: boolean
+  created_at: string
+}
+
+export interface AccountBalance {
+  account_id: string
+  user_id: string
+  opening_balance: number
+  balance: number
+}
+
+export interface Category {
+  id: string
+  user_id: string
+  name: string
+  type: CategoryType
+  icon: string | null
+  color: string
+  is_default: boolean
+  created_at: string
+}
+
+export interface Transaction {
+  id: string
+  user_id: string
+  account_id: string
+  category_id: string | null
+  type: TransactionType
+  amount: number
+  date: string
+  note: string | null
+  transfer_account_id: string | null
+  created_at: string
+  updated_at: string
+}
+
+export interface TransactionWithRelations extends Transaction {
+  account: Account | null
+  category: Category | null
+  transfer_account: Account | null
+}
+
+export interface Budget {
+  id: string
+  user_id: string
+  category_id: string | null
+  period: string
+  amount: number
+  threshold: number
+  rollover: boolean
+  created_at: string
+}
+
+export interface SavingsGoal {
+  id: string
+  user_id: string
+  name: string
+  target_amount: number
+  target_date: string | null
+  account_id: string | null
+  color: string
+  archived: boolean
+  created_at: string
+}
+
+export interface SavingsContribution {
+  id: string
+  user_id: string
+  goal_id: string
+  amount: number
+  date: string
+  note: string | null
+  created_at: string
+}
+
+export const ACCOUNT_TYPE_LABELS: Record<AccountType, string> = {
+  cash: 'Cash',
+  bank: 'Bank',
+  ewallet: 'E-Wallet',
+  credit_card: 'Credit Card',
+}
+
+export const TRANSACTION_TYPE_LABELS: Record<TransactionType, string> = {
+  income: 'Income',
+  expense: 'Expense',
+  transfer: 'Transfer',
+}

@@ -1,0 +1,329 @@
+import { useMemo, useState } from 'react'
+import {
+  ArrowDownLeft,
+  ArrowUpRight,
+  CalendarDays,
+  Pencil,
+  PiggyBank,
+  Plus,
+  Target,
+  Trash2,
+} from 'lucide-react'
+import { toast } from 'sonner'
+import { Button } from '../components/ui/Button'
+import { Card } from '../components/ui/Card'
+import { EmptyState } from '../components/ui/EmptyState'
+import { PageHeader } from '../components/ui/PageHeader'
+import { Progress } from '../components/ui/Progress'
+import { StatCard } from '../components/ui/StatCard'
+import { Spinner } from '../components/ui/Spinner'
+import { SavingsContributionForm } from '../components/savings/SavingsContributionForm'
+import { SavingsGoalForm } from '../components/savings/SavingsGoalForm'
+import { useAccounts } from '../hooks/useAccounts'
+import { useMoneyLeftToSave } from '../hooks/useMoneyLeftToSave'
+import {
+  useDeleteSavingsContribution,
+  useDeleteSavingsGoal,
+  useSavingsContributions,
+  useSavingsGoals,
+} from '../hooks/useSavings'
+import { formatDate } from '../lib/dates'
+import { formatCompact, formatIDR } from '../lib/money'
+import type { SavingsContribution, SavingsGoal } from '../lib/types'
+
+export function Savings() {
+  const [goalFormOpen, setGoalFormOpen] = useState(false)
+  const [editingGoal, setEditingGoal] = useState<SavingsGoal | null>(null)
+  const [contributionGoal, setContributionGoal] = useState<SavingsGoal | null>(null)
+  const [editingContribution, setEditingContribution] = useState<SavingsContribution | null>(null)
+
+  const { data: goals = [], isLoading } = useSavingsGoals()
+  const { data: contributions = [] } = useSavingsContributions()
+  const { data: accounts = [] } = useAccounts()
+  const moneyLeft = useMoneyLeftToSave()
+  const deleteGoal = useDeleteSavingsGoal()
+  const deleteContribution = useDeleteSavingsContribution()
+
+  const savedByGoal = useMemo(() => {
+    const map = new Map<string, number>()
+    for (const contribution of contributions) {
+      map.set(
+        contribution.goal_id,
+        (map.get(contribution.goal_id) ?? 0) + Number(contribution.amount),
+      )
+    }
+    return map
+  }, [contributions])
+
+  const totals = useMemo(() => {
+    const saved = goals.reduce((sum, goal) => sum + (savedByGoal.get(goal.id) ?? 0), 0)
+    const target = goals.reduce((sum, goal) => sum + Number(goal.target_amount), 0)
+    const completed = goals.filter((goal) => (savedByGoal.get(goal.id) ?? 0) >= Number(goal.target_amount)).length
+    return { saved, target, completed, percent: target > 0 ? (saved / target) * 100 : 0 }
+  }, [goals, savedByGoal])
+
+  const openCreateGoal = () => {
+    setEditingGoal(null)
+    setGoalFormOpen(true)
+  }
+
+  const openEditGoal = (goal: SavingsGoal) => {
+    setEditingGoal(goal)
+    setGoalFormOpen(true)
+  }
+
+  const openContribution = (goal: SavingsGoal) => {
+    setContributionGoal(goal)
+    setEditingContribution(null)
+  }
+
+  const handleDeleteGoal = (goal: SavingsGoal) => {
+    if (!window.confirm(`Delete savings goal "${goal.name}" and its contributions?`)) return
+    deleteGoal.mutate(goal.id, {
+      onSuccess: () => toast.success('Savings goal deleted'),
+      onError: (error) => toast.error(error.message),
+    })
+  }
+
+  const handleDeleteContribution = (contribution: SavingsContribution) => {
+    if (!window.confirm('Delete this contribution?')) return
+    deleteContribution.mutate(contribution.id, {
+      onSuccess: () => toast.success('Contribution deleted'),
+      onError: (error) => toast.error(error.message),
+    })
+  }
+
+  return (
+    <div>
+      <PageHeader
+        title="Savings"
+        description="Set goals and track every deposit and withdrawal."
+        action={
+          <Button onClick={openCreateGoal}>
+            <Plus className="h-4 w-4" /> New goal
+          </Button>
+        }
+      />
+
+      <div className="mb-5 grid grid-cols-2 gap-3 md:grid-cols-4">
+        <StatCard
+          label="Total saved"
+          value={formatIDR(totals.saved)}
+          compactValue={formatCompact(totals.saved)}
+          hint={totals.percent.toFixed(0) + '% of all targets'}
+          icon={<PiggyBank className="h-4 w-4" />}
+          emphasis
+        />
+        <StatCard
+          label="Total target"
+          value={formatIDR(totals.target)}
+          compactValue={formatCompact(totals.target)}
+          icon={<Target className="h-4 w-4" />}
+        />
+        <StatCard
+          label="Goals tracked"
+          value={String(goals.length)}
+          hint={`${totals.completed} completed`}
+          icon={<ArrowUpRight className="h-4 w-4" />}
+        />
+        <StatCard
+          label="Money left to save"
+          value={formatIDR(moneyLeft.amount)}
+          compactValue={formatCompact(moneyLeft.amount)}
+          hint={`${formatCompact(moneyLeft.income)} income − ${formatCompact(moneyLeft.outsideBudgetExpense)} outside − ${formatCompact(moneyLeft.budgetTotal)} budgets`}
+          icon={<PiggyBank className="h-4 w-4" />}
+          tone={moneyLeft.amount < 0 ? 'expense' : 'income'}
+        />
+      </div>
+
+      {isLoading ? (
+        <div className="flex justify-center py-12">
+          <Spinner className="h-6 w-6" />
+        </div>
+      ) : goals.length === 0 ? (
+        <EmptyState
+          icon={<PiggyBank className="h-6 w-6" />}
+          title="No savings goals yet"
+          description="Create a goal to start tracking progress toward something you want."
+          action={
+            <Button onClick={openCreateGoal}>
+              <Plus className="h-4 w-4" /> New goal
+            </Button>
+          }
+        />
+      ) : (
+        <div className="grid gap-4 lg:grid-cols-2">
+          {goals.map((goal) => {
+            const saved = savedByGoal.get(goal.id) ?? 0
+            const target = Number(goal.target_amount)
+            const percent = target > 0 ? (saved / target) * 100 : 0
+            const completed = saved >= target
+            const goalContributions = contributions
+              .filter((contribution) => contribution.goal_id === goal.id)
+              .slice(0, 3)
+            const accountName = accounts.find((account) => account.id === goal.account_id)?.name
+
+            return (
+              <Card key={goal.id} className="p-5">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex min-w-0 items-start gap-3">
+                    <span
+                      className="mt-1 h-3 w-3 shrink-0 rounded-full ring-2 ring-white dark:ring-slate-900"
+                      style={{ backgroundColor: goal.color }}
+                    />
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-semibold text-slate-900 dark:text-slate-100">
+                        {goal.name}
+                      </p>
+                      <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-400 dark:text-slate-500">
+                        {goal.target_date && (
+                          <span className="flex items-center gap-1">
+                            <CalendarDays className="h-3 w-3" /> {formatDate(goal.target_date)}
+                          </span>
+                        )}
+                        {accountName && <span>{accountName}</span>}
+                        {completed && <span className="text-emerald-500">Completed</span>}
+                      </div>
+                    </div>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-0.5">
+                    <button
+                      type="button"
+                      onClick={() => openEditGoal(goal)}
+                      className="cursor-pointer rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-white/10 dark:hover:text-slate-200"
+                      aria-label="Edit savings goal"
+                    >
+                      <Pencil className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteGoal(goal)}
+                      className="cursor-pointer rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-500/10 dark:hover:text-rose-300"
+                      aria-label="Delete savings goal"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </div>
+
+                <p className="num mt-4 font-display text-2xl font-semibold tracking-tight text-slate-900 dark:text-white">
+                  {formatIDR(saved)}
+                  <span className="ml-2 text-xs font-normal text-slate-400 dark:text-slate-500">
+                    of {formatIDR(target)}
+                  </span>
+                </p>
+                <Progress
+                  className="mt-3"
+                  value={percent}
+                  indicatorClassName={completed ? 'bg-emerald-500' : 'bg-teal-500'}
+                />
+                <div className="mt-2 flex justify-between text-xs text-slate-500 dark:text-slate-400">
+                  <span>{Math.round(percent)}% saved</span>
+                  <span>
+                    {completed
+                      ? 'Target reached'
+                      : `${formatIDR(target - saved)} to go`}
+                  </span>
+                </div>
+
+                <div className="mt-4 flex items-center justify-between gap-2 border-t border-slate-100 pt-4 dark:border-white/10">
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                    Recent activity
+                  </span>
+                  <Button size="sm" variant="outline" onClick={() => openContribution(goal)}>
+                    <Plus className="h-3.5 w-3.5" /> Add / withdraw
+                  </Button>
+                </div>
+
+                {goalContributions.length > 0 ? (
+                  <div className="mt-2 divide-y divide-slate-100 dark:divide-white/10">
+                    {goalContributions.map((contribution) => {
+                      const isDeposit = Number(contribution.amount) > 0
+                      return (
+                        <div
+                          key={contribution.id}
+                          className="flex items-center gap-2 py-2 text-xs"
+                        >
+                          <span
+                            className={
+                              isDeposit
+                                ? 'text-emerald-500'
+                                : 'text-rose-500'
+                            }
+                          >
+                            {isDeposit ? (
+                              <ArrowDownLeft className="h-4 w-4" />
+                            ) : (
+                              <ArrowUpRight className="h-4 w-4" />
+                            )}
+                          </span>
+                          <div className="min-w-0 flex-1">
+                            <p className="truncate text-slate-600 dark:text-slate-300">
+                              {contribution.note || (isDeposit ? 'Deposit' : 'Withdrawal')}
+                            </p>
+                            <p className="text-[10px] text-slate-400">
+                              {formatDate(contribution.date)}
+                            </p>
+                          </div>
+                          <span
+                            className={
+                              isDeposit
+                                ? 'num text-emerald-600 dark:text-emerald-400'
+                                : 'num text-rose-600 dark:text-rose-400'
+                            }
+                          >
+                            {formatIDR(Number(contribution.amount))}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setContributionGoal(goal)
+                              setEditingContribution(contribution)
+                            }}
+                            className="cursor-pointer rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-white/10 dark:hover:text-slate-200"
+                            aria-label="Edit contribution"
+                          >
+                            <Pencil className="h-3 w-3" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteContribution(contribution)}
+                            className="cursor-pointer rounded-lg p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-500/10 dark:hover:text-rose-300"
+                            aria-label="Delete contribution"
+                          >
+                            <Trash2 className="h-3 w-3" />
+                          </button>
+                        </div>
+                      )
+                    })}
+                  </div>
+                ) : (
+                  <p className="mt-3 text-center text-xs text-slate-400">
+                    No contributions yet.
+                  </p>
+                )}
+              </Card>
+            )
+          })}
+        </div>
+      )}
+
+      <SavingsGoalForm
+        open={goalFormOpen}
+        onClose={() => setGoalFormOpen(false)}
+        goal={editingGoal}
+      />
+      {contributionGoal && (
+        <SavingsContributionForm
+          open={!!contributionGoal}
+          onClose={() => {
+            setContributionGoal(null)
+            setEditingContribution(null)
+          }}
+          goal={contributionGoal}
+          contribution={editingContribution}
+        />
+      )}
+    </div>
+  )
+}

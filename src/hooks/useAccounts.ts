@@ -1,0 +1,74 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { supabase } from '../lib/supabase'
+import { requireUserId } from '../lib/auth'
+import type { Account, AccountBalance, AccountType } from '../lib/types'
+
+export interface AccountInput {
+  id?: string
+  name: string
+  type: AccountType
+  opening_balance: number
+  color: string
+  archived: boolean
+}
+
+export function useAccounts() {
+  return useQuery({
+    queryKey: ['accounts'],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('accounts')
+        .select('*')
+        .order('created_at', { ascending: true })
+      if (error) throw error
+      return (data ?? []) as Account[]
+    },
+  })
+}
+
+export function useAccountBalances() {
+  return useQuery({
+    queryKey: ['account_balances'],
+    queryFn: async () => {
+      const { data, error } = await supabase.from('account_balances').select('*')
+      if (error) throw error
+      return (data ?? []) as AccountBalance[]
+    },
+  })
+}
+
+export function useSaveAccount() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async (payload: AccountInput) => {
+      const { id, ...fields } = payload
+      if (id) {
+        const { error } = await supabase.from('accounts').update(fields).eq('id', id)
+        if (error) throw error
+        return
+      }
+      const userId = await requireUserId()
+      const { error } = await supabase.from('accounts').insert({ ...fields, user_id: userId })
+      if (error) throw error
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['accounts'] })
+      queryClient.invalidateQueries({ queryKey: ['account_balances'] })
+    },
+  })
+}
+
+export function useDeleteAccount() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async (id: string) => {
+      const { error } = await supabase.from('accounts').delete().eq('id', id)
+      if (error) throw error
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['accounts'] })
+      queryClient.invalidateQueries({ queryKey: ['account_balances'] })
+      queryClient.invalidateQueries({ queryKey: ['transactions'] })
+    },
+  })
+}

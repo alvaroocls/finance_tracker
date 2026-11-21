@@ -1,0 +1,202 @@
+import { NavLink, Outlet, useLocation } from 'react-router-dom'
+import {
+  ArrowLeftRight,
+  BarChart3,
+  CalendarDays,
+  LayoutDashboard,
+  LogOut,
+  Moon,
+  PiggyBank,
+  Settings as SettingsIcon,
+  Sun,
+  Target,
+  Wallet,
+} from 'lucide-react'
+import type { LucideIcon } from 'lucide-react'
+import { format } from 'date-fns'
+import { cn } from '../../lib/cn'
+import { useAuth } from '../../context/AuthContext'
+import { useTheme } from '../../context/ThemeContext'
+import { useProfile } from '../../hooks/useProfile'
+
+interface NavItem {
+  to: string
+  label: string
+  icon: LucideIcon
+  end?: boolean
+}
+
+const NAV_ITEMS: NavItem[] = [
+  { to: '/', label: 'Dashboard', icon: LayoutDashboard, end: true },
+  { to: '/transactions', label: 'Transactions', icon: ArrowLeftRight },
+  { to: '/accounts', label: 'Accounts', icon: Wallet },
+  { to: '/budgets', label: 'Budgets', icon: Target },
+  { to: '/savings', label: 'Savings', icon: PiggyBank },
+  { to: '/reports', label: 'Reports', icon: BarChart3 },
+  { to: '/settings', label: 'Settings', icon: SettingsIcon },
+]
+
+function Brand({ compact = false }: { compact?: boolean }) {
+  return (
+    <div className="flex items-center gap-2.5">
+      <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-blue-500 to-blue-600 text-white shadow-lg shadow-blue-600/30">
+        <Wallet className="h-[18px] w-[18px]" />
+      </div>
+      <div className="leading-tight">
+        <p className="font-display text-sm font-bold tracking-tight text-slate-900 dark:text-slate-100">
+          Finance Tracker
+        </p>
+        {!compact && (
+          <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-400 dark:text-slate-500">
+            Personal
+          </p>
+        )}
+      </div>
+    </div>
+  )
+}
+
+function ThemeToggle() {
+  const { theme, toggleTheme } = useTheme()
+  return (
+    <button
+      type="button"
+      onClick={toggleTheme}
+      className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl border border-transparent text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-700 dark:text-slate-400 dark:hover:bg-white/10 dark:hover:text-slate-200"
+      aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+    >
+      {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+    </button>
+  )
+}
+
+export function AppLayout() {
+  const { signOut, user } = useAuth()
+  const { data: profile } = useProfile()
+  const location = useLocation()
+
+  const label = profile?.display_name || user?.email || 'Account'
+  const initials =
+    label
+      .trim()
+      .split(/\s+/)
+      .slice(0, 2)
+      .map((part) => part[0]?.toUpperCase() ?? '')
+      .join('') || 'A'
+
+  return (
+    <div className="min-h-screen">
+      <aside className="fixed inset-y-0 left-0 hidden w-64 flex-col border-r border-slate-200/70 bg-white/70 px-3 py-5 backdrop-blur-xl dark:border-white/10 dark:bg-slate-950/40 lg:flex">
+        <div className="px-2">
+          <Brand />
+        </div>
+
+        <nav className="mt-8 flex flex-1 flex-col gap-1">
+          {NAV_ITEMS.map((item) => (
+            <NavLink
+              key={item.to}
+              to={item.to}
+              end={item.end}
+              className={({ isActive }) =>
+                cn(
+                  'group relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-all duration-200',
+                  isActive
+                    ? 'bg-blue-50 text-blue-700 shadow-[inset_0_0_0_1px_rgb(37_99_235/0.12)] dark:bg-blue-500/10 dark:text-blue-300 dark:shadow-[inset_0_0_0_1px_rgb(96_165_250/0.2)]'
+                    : 'text-slate-600 hover:bg-slate-100/80 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-white/5 dark:hover:text-slate-100',
+                )
+              }
+            >
+              <item.icon className="h-[18px] w-[18px]" />
+              {item.label}
+            </NavLink>
+          ))}
+        </nav>
+
+        <div className="mt-3 rounded-2xl border border-slate-200/80 bg-white/70 p-3 dark:border-white/10 dark:bg-white/5">
+          <div className="flex items-center gap-3">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-blue-500 to-blue-600 text-xs font-semibold text-white shadow-sm shadow-blue-600/30">
+              {initials}
+            </div>
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-sm font-medium text-slate-900 dark:text-slate-100">
+                {label}
+              </p>
+              <p className="truncate text-[11px] text-slate-400 dark:text-slate-500">
+                {user?.email}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => signOut()}
+              className="cursor-pointer rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-white/10 dark:hover:text-slate-200"
+              aria-label="Sign out"
+            >
+              <LogOut className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+      </aside>
+
+      <div className="lg:pl-64">
+        <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-3 border-b border-slate-200/70 bg-white/70 px-4 backdrop-blur-xl dark:border-white/10 dark:bg-[#070b14]/70 sm:px-6">
+          <div className="lg:hidden">
+            <Brand compact />
+          </div>
+          <div className="hidden items-center gap-2 text-sm text-slate-500 dark:text-slate-400 lg:flex">
+            <CalendarDays className="h-4 w-4" />
+            {format(new Date(), 'EEEE, d MMMM')}
+          </div>
+          <div className="flex items-center gap-1">
+            <ThemeToggle />
+            <button
+              type="button"
+              onClick={() => signOut()}
+              className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl border border-transparent text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-700 dark:text-slate-400 dark:hover:bg-white/10 dark:hover:text-slate-200 lg:hidden"
+              aria-label="Sign out"
+            >
+              <LogOut className="h-4 w-4" />
+            </button>
+          </div>
+        </header>
+
+        <main className="mx-auto w-full max-w-7xl px-4 pb-24 pt-6 sm:px-6 lg:px-8 lg:pb-12 lg:pt-8">
+          <div key={location.pathname} className="animate-rise">
+            <Outlet />
+          </div>
+        </main>
+      </div>
+
+      <nav className="fixed inset-x-0 bottom-0 z-30 flex items-stretch border-t border-slate-200/70 bg-white/90 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl dark:border-white/10 dark:bg-[#070b14]/90 lg:hidden">
+        {NAV_ITEMS.map((item) => (
+          <NavLink
+            key={item.to}
+            to={item.to}
+            end={item.end}
+            className={({ isActive }) =>
+              cn(
+                'flex flex-1 flex-col items-center gap-1 py-2 text-[10px] font-medium transition-colors',
+                isActive
+                  ? 'text-blue-600 dark:text-blue-400'
+                  : 'text-slate-400 hover:text-slate-600 dark:text-slate-500 dark:hover:text-slate-300',
+              )
+            }
+          >
+            {({ isActive }) => (
+              <>
+                <span
+                  className={cn(
+                    'flex h-7 w-12 items-center justify-center rounded-full transition-all duration-200',
+                    isActive && 'bg-blue-50 dark:bg-blue-500/15',
+                  )}
+                >
+                  <item.icon className="h-5 w-5" />
+                </span>
+                <span className="truncate">{item.label}</span>
+              </>
+            )}
+          </NavLink>
+        ))}
+      </nav>
+    </div>
+  )
+}

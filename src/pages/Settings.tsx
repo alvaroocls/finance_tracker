@@ -1,0 +1,264 @@
+import { useEffect, useState } from 'react'
+import { Check, LogOut, Moon, Pencil, Plus, Sun, Trash2 } from 'lucide-react'
+import { toast } from 'sonner'
+import { Button } from '../components/ui/Button'
+import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/Card'
+import { Input } from '../components/ui/Input'
+import { Label } from '../components/ui/Label'
+import { PageHeader } from '../components/ui/PageHeader'
+import { CategoryForm } from '../components/categories/CategoryForm'
+import { useAuth } from '../context/AuthContext'
+import { useTheme } from '../context/ThemeContext'
+import { useCategories, useDeleteCategory } from '../hooks/useCategories'
+import { useProfile, useUpdateProfile } from '../hooks/useProfile'
+import { cn } from '../lib/cn'
+import type { Category } from '../lib/types'
+
+function CategoryList({
+  title,
+  categories,
+  onEdit,
+  onDelete,
+  onAdd,
+}: {
+  title: string
+  categories: Category[]
+  onEdit: (category: Category) => void
+  onDelete: (category: Category) => void
+  onAdd: () => void
+}) {
+  return (
+    <div>
+      <div className="mb-2 flex items-center justify-between">
+        <div className="flex items-center gap-2">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">
+            {title}
+          </p>
+          <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-500 dark:bg-white/10 dark:text-slate-400">
+            {categories.length}
+          </span>
+        </div>
+        <Button variant="ghost" size="sm" onClick={onAdd}>
+          <Plus className="h-3.5 w-3.5" /> Add
+        </Button>
+      </div>
+      <div className="divide-y divide-slate-100 overflow-hidden rounded-xl border border-slate-200/80 bg-white/60 dark:divide-white/10 dark:border-white/10 dark:bg-white/[0.02]">
+        {categories.length === 0 ? (
+          <p className="px-3 py-4 text-xs text-slate-400">No categories yet.</p>
+        ) : (
+          categories.map((category) => (
+            <div
+              key={category.id}
+              className="flex items-center gap-2.5 px-3 py-2.5 transition-colors hover:bg-slate-50/70 dark:hover:bg-white/5"
+            >
+              <span
+                className="h-2.5 w-2.5 shrink-0 rounded-full ring-2 ring-white dark:ring-slate-900"
+                style={{ backgroundColor: category.color }}
+              />
+              <span className="flex-1 truncate text-sm text-slate-700 dark:text-slate-200">
+                {category.name}
+              </span>
+              <button
+                type="button"
+                onClick={() => onEdit(category)}
+                className="cursor-pointer rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-white/10 dark:hover:text-slate-200"
+                aria-label="Edit category"
+              >
+                <Pencil className="h-3.5 w-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => onDelete(category)}
+                className="cursor-pointer rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-500/10 dark:hover:text-rose-300"
+                aria-label="Delete category"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          ))
+        )}
+      </div>
+    </div>
+  )
+}
+
+export function Settings() {
+  const { user, signOut } = useAuth()
+  const { theme, toggleTheme } = useTheme()
+  const { data: profile } = useProfile()
+  const updateProfile = useUpdateProfile()
+  const { data: categories = [] } = useCategories()
+  const deleteCategory = useDeleteCategory()
+
+  const [displayName, setDisplayName] = useState('')
+  const [categoryOpen, setCategoryOpen] = useState(false)
+  const [editingCategory, setEditingCategory] = useState<Category | null>(null)
+  const [defaultType, setDefaultType] = useState<'income' | 'expense'>('expense')
+
+  useEffect(() => {
+    if (profile?.display_name) setDisplayName(profile.display_name)
+  }, [profile?.display_name])
+
+  const incomeCategories = categories.filter((category) => category.type === 'income')
+  const expenseCategories = categories.filter((category) => category.type === 'expense')
+
+  const identity = profile?.display_name || user?.email || 'Account'
+  const initials =
+    identity
+      .trim()
+      .split(/\s+/)
+      .slice(0, 2)
+      .map((part) => part[0]?.toUpperCase() ?? '')
+      .join('') || 'A'
+
+  const handleSaveProfile = () => {
+    updateProfile.mutate(
+      { display_name: displayName.trim() },
+      {
+        onSuccess: () => toast.success('Profile updated'),
+        onError: (error) => toast.error(error.message),
+      },
+    )
+  }
+
+  const openCategory = (category: Category | null, type: 'income' | 'expense') => {
+    setEditingCategory(category)
+    setDefaultType(type)
+    setCategoryOpen(true)
+  }
+
+  const handleDeleteCategory = (category: Category) => {
+    if (!window.confirm(`Delete category "${category.name}"? Transactions will keep their amounts.`))
+      return
+    deleteCategory.mutate(category.id, {
+      onSuccess: () => toast.success('Category deleted'),
+      onError: (error) => toast.error(error.message),
+    })
+  }
+
+  const setTheme = (next: 'light' | 'dark') => {
+    if (theme !== next) toggleTheme()
+  }
+
+  return (
+    <div>
+      <PageHeader title="Settings" description="Manage your profile, categories and appearance." />
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Card>
+          <CardHeader>
+            <CardTitle>Profile</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="flex items-center gap-3">
+              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-blue-500 to-blue-600 font-display text-base font-semibold text-white shadow-lg shadow-blue-600/25">
+                {initials}
+              </div>
+              <div className="min-w-0">
+                <p className="truncate text-sm font-semibold text-slate-900 dark:text-slate-100">
+                  {identity}
+                </p>
+                <p className="truncate text-xs text-slate-500 dark:text-slate-400">
+                  {user?.email}
+                </p>
+              </div>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="settings-email">Email</Label>
+              <Input id="settings-email" value={user?.email ?? ''} disabled />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="settings-name">Display name</Label>
+              <Input
+                id="settings-name"
+                value={displayName}
+                onChange={(event) => setDisplayName(event.target.value)}
+                placeholder="Your name"
+              />
+            </div>
+            <Button onClick={handleSaveProfile} disabled={updateProfile.isPending}>
+              {updateProfile.isPending ? 'Saving…' : 'Save profile'}
+            </Button>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle>Appearance</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-5">
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => setTheme('light')}
+                className={cn(
+                  'flex cursor-pointer items-center gap-2.5 rounded-xl border p-3 text-left text-sm font-medium transition-all',
+                  theme === 'light'
+                    ? 'border-blue-400 bg-blue-50/70 text-blue-700 ring-2 ring-blue-500/20 dark:bg-blue-500/10 dark:text-blue-300'
+                    : 'border-slate-200 text-slate-600 hover:bg-slate-50 dark:border-white/10 dark:text-slate-300 dark:hover:bg-white/5',
+                )}
+              >
+                <Sun className="h-4 w-4" /> Light
+                {theme === 'light' && <Check className="ml-auto h-4 w-4" />}
+              </button>
+              <button
+                type="button"
+                onClick={() => setTheme('dark')}
+                className={cn(
+                  'flex cursor-pointer items-center gap-2.5 rounded-xl border p-3 text-left text-sm font-medium transition-all',
+                  theme === 'dark'
+                    ? 'border-blue-400 bg-blue-50/70 text-blue-700 ring-2 ring-blue-500/20 dark:bg-blue-500/10 dark:text-blue-300'
+                    : 'border-slate-200 text-slate-600 hover:bg-slate-50 dark:border-white/10 dark:text-slate-300 dark:hover:bg-white/5',
+                )}
+              >
+                <Moon className="h-4 w-4" /> Dark
+                {theme === 'dark' && <Check className="ml-auto h-4 w-4" />}
+              </button>
+            </div>
+
+            <div className="flex items-center justify-between border-t border-slate-100 pt-5 dark:border-white/10">
+              <div>
+                <p className="text-sm font-medium text-slate-900 dark:text-slate-100">Sign out</p>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Sign out of this device.
+                </p>
+              </div>
+              <Button variant="outline" onClick={() => signOut()}>
+                <LogOut className="h-4 w-4" /> Sign out
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card className="lg:col-span-2">
+          <CardHeader>
+            <CardTitle>Categories</CardTitle>
+          </CardHeader>
+          <CardContent className="grid gap-6 sm:grid-cols-2">
+            <CategoryList
+              title="Income"
+              categories={incomeCategories}
+              onEdit={(category) => openCategory(category, 'income')}
+              onDelete={handleDeleteCategory}
+              onAdd={() => openCategory(null, 'income')}
+            />
+            <CategoryList
+              title="Expense"
+              categories={expenseCategories}
+              onEdit={(category) => openCategory(category, 'expense')}
+              onDelete={handleDeleteCategory}
+              onAdd={() => openCategory(null, 'expense')}
+            />
+          </CardContent>
+        </Card>
+      </div>
+
+      <CategoryForm
+        open={categoryOpen}
+        onClose={() => setCategoryOpen(false)}
+        category={editingCategory}
+        defaultType={defaultType}
+      />
+    </div>
+  )
+}
