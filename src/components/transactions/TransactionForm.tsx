@@ -2,6 +2,8 @@ import { useEffect, useMemo } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
+import { addDays } from 'date-fns'
+import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, Check, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '../ui/Button'
 import { Input } from '../ui/Input'
@@ -12,9 +14,10 @@ import { Textarea } from '../ui/Textarea'
 import { useAccounts } from '../../hooks/useAccounts'
 import { useCategories } from '../../hooks/useCategories'
 import { useSaveTransaction } from '../../hooks/useTransactions'
-import { parseAmount } from '../../lib/money'
-import { looksLikeSalary, todayISO } from '../../lib/dates'
+import { getCategoryIcon } from '../../lib/categoryIcons'
 import { cn } from '../../lib/cn'
+import { isoDate, looksLikeSalary, todayISO } from '../../lib/dates'
+import { formatNumber, parseAmount } from '../../lib/money'
 import type { TransactionType, TransactionWithRelations } from '../../lib/types'
 
 const schema = z
@@ -66,10 +69,84 @@ interface TransactionFormProps {
   defaultType?: TransactionType
 }
 
-const TYPE_STYLES: Record<TransactionType, string> = {
-  expense: 'border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-500/40 dark:bg-rose-500/10 dark:text-rose-300',
-  income: 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-500/40 dark:bg-emerald-500/10 dark:text-emerald-300',
-  transfer: 'border-sky-200 bg-sky-50 text-sky-700 dark:border-sky-500/40 dark:bg-sky-500/10 dark:text-sky-300',
+const TYPE_OPTIONS: Array<{
+  value: TransactionType
+  label: string
+  icon: typeof ArrowUpRight
+  activeClass: string
+}> = [
+  {
+    value: 'expense',
+    label: 'Expense',
+    icon: ArrowUpRight,
+    activeClass:
+      'bg-white text-rose-600 shadow-xs ring-1 ring-rose-200/80 dark:bg-rose-500/15 dark:text-rose-300 dark:ring-rose-500/30',
+  },
+  {
+    value: 'income',
+    label: 'Income',
+    icon: ArrowDownLeft,
+    activeClass:
+      'bg-white text-emerald-600 shadow-xs ring-1 ring-emerald-200/80 dark:bg-emerald-500/15 dark:text-emerald-300 dark:ring-emerald-500/30',
+  },
+  {
+    value: 'transfer',
+    label: 'Transfer',
+    icon: ArrowLeftRight,
+    activeClass:
+      'bg-white text-sky-600 shadow-xs ring-1 ring-sky-200/80 dark:bg-sky-500/15 dark:text-sky-300 dark:ring-sky-500/30',
+  },
+]
+
+const AMOUNT_PRESETS: Record<TransactionType, Array<{ label: string; value: number }>> = {
+  expense: [
+    { label: '10k', value: 10_000 },
+    { label: '15k', value: 15_000 },
+    { label: '20k', value: 20_000 },
+    { label: '25k', value: 25_000 },
+    { label: '50k', value: 50_000 },
+    { label: '100k', value: 100_000 },
+  ],
+  income: [
+    { label: '100k', value: 100_000 },
+    { label: '250k', value: 250_000 },
+    { label: '500k', value: 500_000 },
+    { label: '1jt', value: 1_000_000 },
+    { label: '5jt', value: 5_000_000 },
+    { label: '10jt', value: 10_000_000 },
+  ],
+  transfer: [
+    { label: '50k', value: 50_000 },
+    { label: '100k', value: 100_000 },
+    { label: '250k', value: 250_000 },
+    { label: '500k', value: 500_000 },
+    { label: '1jt', value: 1_000_000 },
+    { label: '2jt', value: 2_000_000 },
+  ],
+}
+
+const AMOUNT_STEPS: Record<TransactionType, Array<{ label: string; delta: number }>> = {
+  expense: [
+    { label: '-5k', delta: -5_000 },
+    { label: '-1k', delta: -1_000 },
+    { label: '+1k', delta: 1_000 },
+    { label: '+5k', delta: 5_000 },
+    { label: '+10k', delta: 10_000 },
+  ],
+  income: [
+    { label: '-50k', delta: -50_000 },
+    { label: '-10k', delta: -10_000 },
+    { label: '+10k', delta: 10_000 },
+    { label: '+50k', delta: 50_000 },
+    { label: '+100k', delta: 100_000 },
+  ],
+  transfer: [
+    { label: '-50k', delta: -50_000 },
+    { label: '-10k', delta: -10_000 },
+    { label: '+10k', delta: 10_000 },
+    { label: '+50k', delta: 50_000 },
+    { label: '+100k', delta: 100_000 },
+  ],
 }
 
 export function TransactionForm({ open, onClose, transaction, defaultType }: TransactionFormProps) {
@@ -101,15 +178,22 @@ export function TransactionForm({ open, onClose, transaction, defaultType }: Tra
   })
 
   const type = watch('type')
+  const rawAmount = watch('amount')
+  const dateValue = watch('date')
   const accountId = watch('account_id')
   const categoryId = watch('category_id')
+  const numericAmount = parseAmount(rawAmount)
+
+  const today = todayISO()
+  const yesterday = isoDate(addDays(new Date(), -1))
 
   useEffect(() => {
     if (!open) return
     if (transaction) {
+      const amt = Number(transaction.amount)
       reset({
         type: transaction.type,
-        amount: String(transaction.amount),
+        amount: Number.isInteger(amt) ? formatNumber(amt) : String(transaction.amount),
         date: transaction.date,
         account_id: transaction.account_id,
         category_id: transaction.category_id ?? '',
@@ -138,6 +222,18 @@ export function TransactionForm({ open, onClose, transaction, defaultType }: Tra
       return a.name.localeCompare(b.name)
     })
   }, [categories, type])
+
+  const setFormattedAmount = (value: number) => {
+    setValue('amount', value <= 0 ? '' : formatNumber(value), {
+      shouldValidate: true,
+      shouldDirty: true,
+    })
+  }
+
+  const adjustAmount = (delta: number) => {
+    const next = Math.max(0, numericAmount + delta)
+    setFormattedAmount(next)
+  }
 
   const onSubmit = handleSubmit((values) => {
     save.mutate(
@@ -179,43 +275,138 @@ export function TransactionForm({ open, onClose, transaction, defaultType }: Tra
       }
     >
       <form id="transaction-form" onSubmit={onSubmit} className="space-y-4">
-        <div className="grid grid-cols-3 gap-2">
-          {(['expense', 'income', 'transfer'] as TransactionType[]).map((option) => (
-            <button
-              key={option}
-              type="button"
-              onClick={() => {
-                setValue('type', option)
-                setValue('category_id', '')
-                setValue('transfer_account_id', '')
-              }}
-              className={cn(
-                'cursor-pointer rounded-xl border px-3 py-2 text-xs font-semibold capitalize transition-all active:scale-[0.98]',
-                type === option
-                  ? TYPE_STYLES[option]
-                  : 'border-slate-200 text-slate-500 hover:bg-slate-50 dark:border-white/10 dark:text-slate-400 dark:hover:bg-white/5',
-              )}
-            >
-              {option}
-            </button>
-          ))}
+        <div className="grid grid-cols-3 gap-1 rounded-2xl bg-slate-100/90 p-1 dark:bg-white/5">
+          {TYPE_OPTIONS.map((option) => {
+            const active = type === option.value
+            return (
+              <button
+                key={option.value}
+                type="button"
+                onClick={() => {
+                  setValue('type', option.value)
+                  setValue('category_id', '')
+                  setValue('transfer_account_id', '')
+                }}
+                className={cn(
+                  'flex cursor-pointer items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold transition-all active:scale-[0.98]',
+                  active
+                    ? option.activeClass
+                    : 'text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200',
+                )}
+              >
+                <option.icon className="h-3.5 w-3.5" />
+                {option.label}
+              </button>
+            )
+          })}
         </div>
 
-        <div className="space-y-1.5">
-          <Label htmlFor="amount">Amount</Label>
-          <Input
-            id="amount"
-            inputMode="decimal"
-            placeholder="0"
-            autoFocus
-            {...register('amount')}
-          />
+        <div className="space-y-2.5 rounded-2xl border border-slate-200/80 bg-slate-50/70 p-3 dark:border-white/10 dark:bg-white/[0.03]">
+          <div className="flex items-center justify-between">
+            <Label htmlFor="amount" className="mb-0">
+              Amount
+            </Label>
+            {rawAmount && (
+              <button
+                type="button"
+                onClick={() => setFormattedAmount(0)}
+                className="inline-flex cursor-pointer items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-medium text-slate-400 transition-colors hover:bg-slate-200/70 hover:text-slate-600 dark:hover:bg-white/10 dark:hover:text-slate-200"
+              >
+                <X className="h-3 w-3" /> Clear
+              </button>
+            )}
+          </div>
+
+          <div className="relative flex items-center">
+            <span className="pointer-events-none absolute left-3.5 font-display text-base font-semibold text-slate-400 dark:text-slate-500">
+              Rp
+            </span>
+            <Input
+              id="amount"
+              inputMode="numeric"
+              placeholder="0"
+              className="num h-12 rounded-xl pl-11 pr-3 font-display text-2xl font-bold tracking-tight"
+              {...register('amount')}
+            />
+          </div>
           {errors.amount && <p className="text-xs text-rose-500">{errors.amount.message}</p>}
+
+          <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-6">
+            {AMOUNT_PRESETS[type].map((preset) => {
+              const active = numericAmount === preset.value
+              return (
+                <button
+                  key={preset.value}
+                  type="button"
+                  onClick={() => setFormattedAmount(preset.value)}
+                  className={cn(
+                    'num cursor-pointer rounded-xl border px-2 py-2 text-xs font-semibold transition-all active:scale-95',
+                    active
+                      ? 'border-blue-400 bg-blue-50 text-blue-700 ring-2 ring-blue-500/15 dark:border-blue-400/60 dark:bg-blue-500/15 dark:text-blue-300'
+                      : 'border-slate-200/90 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50 dark:border-white/10 dark:bg-white/5 dark:text-slate-200 dark:hover:bg-white/10',
+                  )}
+                >
+                  {preset.label}
+                </button>
+              )
+            })}
+          </div>
+
+          <div className="grid grid-cols-5 gap-1.5">
+            {AMOUNT_STEPS[type].map((step) => {
+              const isNegative = step.delta < 0
+              const disabled = isNegative && numericAmount === 0
+              return (
+                <button
+                  key={step.label}
+                  type="button"
+                  disabled={disabled}
+                  onClick={() => adjustAmount(step.delta)}
+                  className={cn(
+                    'num cursor-pointer rounded-xl border px-1.5 py-1.5 text-[11px] font-semibold transition-all active:scale-95 disabled:cursor-not-allowed disabled:opacity-40',
+                    isNegative
+                      ? 'border-rose-200/80 bg-rose-50/70 text-rose-600 hover:bg-rose-100/70 dark:border-rose-500/20 dark:bg-rose-500/10 dark:text-rose-300 dark:hover:bg-rose-500/20'
+                      : 'border-emerald-200/80 bg-emerald-50/70 text-emerald-700 hover:bg-emerald-100/70 dark:border-emerald-500/20 dark:bg-emerald-500/10 dark:text-emerald-300 dark:hover:bg-emerald-500/20',
+                  )}
+                >
+                  {step.label}
+                </button>
+              )
+            })}
+          </div>
         </div>
 
         <div className="grid grid-cols-2 gap-3">
           <div className="space-y-1.5">
-            <Label htmlFor="date">Date</Label>
+            <div className="flex items-center justify-between gap-1">
+              <Label htmlFor="date">Date</Label>
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => setValue('date', yesterday, { shouldValidate: true })}
+                  className={cn(
+                    'cursor-pointer rounded-md px-1.5 py-0.5 text-[10px] font-semibold transition-colors',
+                    dateValue === yesterday
+                      ? 'bg-blue-100 text-blue-700 dark:bg-blue-500/20 dark:text-blue-300'
+                      : 'bg-slate-100 text-slate-500 hover:bg-slate-200 dark:bg-white/10 dark:text-slate-400',
+                  )}
+                >
+                  Yesterday
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setValue('date', today, { shouldValidate: true })}
+                  className={cn(
+                    'cursor-pointer rounded-md px-1.5 py-0.5 text-[10px] font-semibold transition-colors',
+                    dateValue === today
+                      ? 'bg-blue-100 text-blue-700 dark:bg-blue-500/20 dark:text-blue-300'
+                      : 'bg-slate-100 text-slate-500 hover:bg-slate-200 dark:bg-white/10 dark:text-slate-400',
+                  )}
+                >
+                  Today
+                </button>
+              </div>
+            </div>
             <Input id="date" type="date" {...register('date')} />
             {errors.date && <p className="text-xs text-rose-500">{errors.date.message}</p>}
           </div>
@@ -251,36 +442,49 @@ export function TransactionForm({ open, onClose, transaction, defaultType }: Tra
             )}
           </div>
         ) : (
-          <div className="space-y-1.5">
+          <div className="space-y-2">
             <div className="flex items-center justify-between gap-2">
               <Label htmlFor="category_id">Category</Label>
               <span className="text-[11px] text-slate-400">
-                {type === 'income' ? 'Income categories' : 'All categories'}
+                {type === 'income' ? 'Tap to choose income source' : 'Tap to choose category'}
               </span>
             </div>
             <input id="category_id" type="hidden" {...register('category_id')} />
-            <div className="flex flex-wrap gap-1.5">
-              {filteredCategories.map((category) => (
-                <button
-                  key={category.id}
-                  type="button"
-                  onClick={() =>
-                    setValue('category_id', category.id, { shouldValidate: true })
-                  }
-                  className={cn(
-                    'flex cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors',
-                    categoryId === category.id
-                      ? 'border-blue-400 bg-blue-50 text-blue-700 dark:bg-blue-500/10 dark:text-blue-300'
-                      : 'border-slate-200 text-slate-600 hover:bg-slate-50 dark:border-white/10 dark:text-slate-300 dark:hover:bg-white/5',
-                  )}
-                >
-                  <span
-                    className="h-2 w-2 rounded-full"
-                    style={{ backgroundColor: category.color }}
-                  />
-                  {category.name}
-                </button>
-              ))}
+            <div className="grid max-h-56 grid-cols-3 gap-2 overflow-y-auto p-0.5 sm:grid-cols-4">
+              {filteredCategories.map((category) => {
+                const Icon = getCategoryIcon(category.name, category.type)
+                const active = categoryId === category.id
+                return (
+                  <button
+                    key={category.id}
+                    type="button"
+                    onClick={() =>
+                      setValue('category_id', category.id, { shouldValidate: true })
+                    }
+                    className={cn(
+                      'relative flex cursor-pointer flex-col items-center justify-center gap-1.5 rounded-2xl border p-2.5 text-center transition-all active:scale-95',
+                      active
+                        ? 'border-blue-400 bg-blue-50/90 text-blue-700 ring-2 ring-blue-500/20 dark:border-blue-400/60 dark:bg-blue-500/15 dark:text-blue-200'
+                        : 'border-slate-200/80 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50 dark:border-white/10 dark:bg-white/[0.03] dark:text-slate-300 dark:hover:bg-white/[0.07]',
+                    )}
+                  >
+                    {active && (
+                      <span className="absolute right-1.5 top-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-blue-600 text-white">
+                        <Check className="h-2.5 w-2.5" />
+                      </span>
+                    )}
+                    <span
+                      className="flex h-9 w-9 items-center justify-center rounded-xl ring-1 ring-inset ring-slate-900/5 dark:ring-white/10"
+                      style={{ backgroundColor: `${category.color}1f`, color: category.color }}
+                    >
+                      <Icon className="h-[18px] w-[18px]" />
+                    </span>
+                    <span className="line-clamp-2 w-full text-[11px] font-semibold leading-tight">
+                      {category.name}
+                    </span>
+                  </button>
+                )
+              })}
             </div>
             {filteredCategories.length === 0 && (
               <p className="text-xs text-slate-400">Add {type} categories in Settings.</p>
