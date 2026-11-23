@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
@@ -18,7 +18,7 @@ import { getCategoryIcon } from '../../lib/categoryIcons'
 import { cn } from '../../lib/cn'
 import { isoDate, looksLikeSalary, todayISO } from '../../lib/dates'
 import { formatNumber, parseAmount } from '../../lib/money'
-import type { TransactionType, TransactionWithRelations } from '../../lib/types'
+import type { Category, TransactionType, TransactionWithRelations } from '../../lib/types'
 
 const schema = z
   .object({
@@ -98,6 +98,20 @@ const TYPE_OPTIONS: Array<{
   },
 ]
 
+const EXPENSE_CATEGORY_PRIORITY = [
+  /food|dining|makan/i,
+  /transport|bensin|fuel|gojek|grab|ojol/i,
+  /laundry|cuci/i,
+  /bill|utilit|tagihan|listrik|internet/i,
+  /entertain|hiburan|game|nonton/i,
+  /grocer|mart|supermarket|pasar/i,
+]
+
+function expenseCategoryRank(name: string): number {
+  const idx = EXPENSE_CATEGORY_PRIORITY.findIndex((pattern) => pattern.test(name))
+  return idx === -1 ? EXPENSE_CATEGORY_PRIORITY.length : idx
+}
+
 const AMOUNT_PRESETS: Record<TransactionType, Array<{ label: string; value: number }>> = {
   expense: [
     { label: '10k', value: 10_000 },
@@ -149,10 +163,51 @@ const AMOUNT_STEPS: Record<TransactionType, Array<{ label: string; delta: number
   ],
 }
 
+function CategoryTile({
+  category,
+  active,
+  onSelect,
+}: {
+  category: Category
+  active: boolean
+  onSelect: () => void
+}) {
+  const Icon = getCategoryIcon(category.name, category.type)
+  return (
+    <button
+      type="button"
+      onClick={onSelect}
+      className={cn(
+        'relative flex cursor-pointer flex-col items-center justify-center gap-1.5 rounded-2xl border p-2.5 text-center transition-all active:scale-95',
+        active
+          ? 'border-blue-400 bg-blue-50/90 text-blue-700 ring-2 ring-blue-500/20 dark:border-blue-400/60 dark:bg-blue-500/15 dark:text-blue-200'
+          : 'border-slate-200/80 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50 dark:border-white/10 dark:bg-white/[0.03] dark:text-slate-300 dark:hover:bg-white/[0.07]',
+      )}
+    >
+      {active && (
+        <span className="absolute right-1.5 top-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-blue-600 text-white">
+          <Check className="h-2.5 w-2.5" />
+        </span>
+      )}
+      <span
+        className="flex h-9 w-9 items-center justify-center rounded-xl ring-1 ring-inset ring-slate-900/5 dark:ring-white/10"
+        style={{ backgroundColor: `${category.color}1f`, color: category.color }}
+      >
+        <Icon className="h-[18px] w-[18px]" />
+      </span>
+      <span className="line-clamp-2 w-full text-[11px] font-semibold leading-tight">
+        {category.name}
+      </span>
+    </button>
+  )
+}
+
 export function TransactionForm({ open, onClose, transaction, defaultType }: TransactionFormProps) {
   const { data: accounts = [] } = useAccounts()
   const { data: categories = [] } = useCategories()
   const save = useSaveTransaction()
+  const carouselRef = useRef<HTMLDivElement>(null)
+  const [activeSlide, setActiveSlide] = useState(0)
 
   const activeAccounts = useMemo(
     () =>
@@ -214,14 +269,61 @@ export function TransactionForm({ open, onClose, transaction, defaultType }: Tra
 
   const filteredCategories = useMemo(() => {
     const matching = categories.filter((category) => category.type === type)
-    if (type !== 'income') return matching
-    return [...matching].sort((a, b) => {
-      const aSalary = looksLikeSalary(a.name) ? 0 : 1
-      const bSalary = looksLikeSalary(b.name) ? 0 : 1
-      if (aSalary !== bSalary) return aSalary - bSalary
-      return a.name.localeCompare(b.name)
-    })
+    if (type === 'income') {
+      return [...matching].sort((a, b) => {
+        const aSalary = looksLikeSalary(a.name) ? 0 : 1
+        const bSalary = looksLikeSalary(b.name) ? 0 : 1
+        if (aSalary !== bSalary) return aSalary - bSalary
+        return a.name.localeCompare(b.name)
+      })
+    }
+    if (type === 'expense') {
+      return [...matching].sort((a, b) => {
+        const diff = expenseCategoryRank(a.name) - expenseCategoryRank(b.name)
+        return diff !== 0 ? diff : a.name.localeCompare(b.name)
+      })
+    }
+    return matching
   }, [categories, type])
+
+  const categorySlides = useMemo(() => {
+    const slides: Category[][] = []
+    for (let index = 0; index < filteredCategories.length; index += 3) {
+      slides.push(filteredCategories.slice(index, index + 3))
+    }
+    return slides
+  }, [filteredCategories])
+
+  useEffect(() => {
+    if (!open) return
+    const selectedIndex =
+      transaction?.category_id && type === transaction.type
+        ? filteredCategories.findIndex((category) => category.id === transaction.category_id)
+        : -1
+    const targetSlide = selectedIndex >= 0 ? Math.floor(selectedIndex / 3) : 0
+    const frame = requestAnimationFrame(() => {
+      const el = carouselRef.current
+      if (el) {
+        el.scrollTo({ left: targetSlide * el.clientWidth, behavior: 'auto' })
+      }
+      setActiveSlide(targetSlide)
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [open, type, transaction, filteredCategories])
+
+  const handleCarouselScroll = () => {
+    const el = carouselRef.current
+    if (!el || el.clientWidth === 0) return
+    const next = Math.round(el.scrollLeft / el.clientWidth)
+    if (next !== activeSlide) setActiveSlide(next)
+  }
+
+  const scrollToSlide = (index: number) => {
+    const el = carouselRef.current
+    if (!el) return
+    el.scrollTo({ left: index * el.clientWidth, behavior: 'smooth' })
+    setActiveSlide(index)
+  }
 
   const setFormattedAmount = (value: number) => {
     setValue('amount', value <= 0 ? '' : formatNumber(value), {
@@ -446,46 +548,73 @@ export function TransactionForm({ open, onClose, transaction, defaultType }: Tra
             <div className="flex items-center justify-between gap-2">
               <Label htmlFor="category_id">Category</Label>
               <span className="text-[11px] text-slate-400">
-                {type === 'income' ? 'Tap to choose income source' : 'Tap to choose category'}
+                <span className="sm:hidden">
+                  {categorySlides.length > 1 ? 'Swipe for more →' : 'Tap to choose'}
+                </span>
+                <span className="hidden sm:inline">
+                  {type === 'income' ? 'Tap to choose income source' : 'Tap to choose category'}
+                </span>
               </span>
             </div>
             <input id="category_id" type="hidden" {...register('category_id')} />
-            <div className="grid max-h-56 grid-cols-3 gap-2 overflow-y-auto p-0.5 sm:grid-cols-4">
-              {filteredCategories.map((category) => {
-                const Icon = getCategoryIcon(category.name, category.type)
-                const active = categoryId === category.id
-                return (
-                  <button
-                    key={category.id}
-                    type="button"
-                    onClick={() =>
-                      setValue('category_id', category.id, { shouldValidate: true })
-                    }
-                    className={cn(
-                      'relative flex cursor-pointer flex-col items-center justify-center gap-1.5 rounded-2xl border p-2.5 text-center transition-all active:scale-95',
-                      active
-                        ? 'border-blue-400 bg-blue-50/90 text-blue-700 ring-2 ring-blue-500/20 dark:border-blue-400/60 dark:bg-blue-500/15 dark:text-blue-200'
-                        : 'border-slate-200/80 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50 dark:border-white/10 dark:bg-white/[0.03] dark:text-slate-300 dark:hover:bg-white/[0.07]',
-                    )}
+
+            <div className="sm:hidden">
+              <div
+                ref={carouselRef}
+                onScroll={handleCarouselScroll}
+                className="no-scrollbar flex snap-x snap-mandatory overflow-x-auto"
+              >
+                {categorySlides.map((slide, slideIndex) => (
+                  <div
+                    key={slideIndex}
+                    className="grid w-full shrink-0 snap-start grid-cols-3 gap-2 p-0.5"
                   >
-                    {active && (
-                      <span className="absolute right-1.5 top-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-blue-600 text-white">
-                        <Check className="h-2.5 w-2.5" />
-                      </span>
-                    )}
-                    <span
-                      className="flex h-9 w-9 items-center justify-center rounded-xl ring-1 ring-inset ring-slate-900/5 dark:ring-white/10"
-                      style={{ backgroundColor: `${category.color}1f`, color: category.color }}
-                    >
-                      <Icon className="h-[18px] w-[18px]" />
-                    </span>
-                    <span className="line-clamp-2 w-full text-[11px] font-semibold leading-tight">
-                      {category.name}
-                    </span>
-                  </button>
-                )
-              })}
+                    {slide.map((category) => (
+                      <CategoryTile
+                        key={category.id}
+                        category={category}
+                        active={categoryId === category.id}
+                        onSelect={() =>
+                          setValue('category_id', category.id, { shouldValidate: true })
+                        }
+                      />
+                    ))}
+                  </div>
+                ))}
+              </div>
+              {categorySlides.length > 1 && (
+                <div className="mt-2 flex items-center justify-center gap-1.5">
+                  {categorySlides.map((_, index) => (
+                    <button
+                      key={index}
+                      type="button"
+                      onClick={() => scrollToSlide(index)}
+                      aria-label={`Category page ${index + 1}`}
+                      className={cn(
+                        'h-1.5 cursor-pointer rounded-full transition-all',
+                        activeSlide === index
+                          ? 'w-5 bg-blue-600 dark:bg-blue-400'
+                          : 'w-1.5 bg-slate-300 dark:bg-white/20',
+                      )}
+                    />
+                  ))}
+                </div>
+              )}
             </div>
+
+            <div className="hidden sm:grid sm:max-h-56 sm:grid-cols-4 sm:gap-2 sm:overflow-y-auto sm:p-0.5">
+              {filteredCategories.map((category) => (
+                <CategoryTile
+                  key={category.id}
+                  category={category}
+                  active={categoryId === category.id}
+                  onSelect={() =>
+                    setValue('category_id', category.id, { shouldValidate: true })
+                  }
+                />
+              ))}
+            </div>
+
             {filteredCategories.length === 0 && (
               <p className="text-xs text-slate-400">Add {type} categories in Settings.</p>
             )}
