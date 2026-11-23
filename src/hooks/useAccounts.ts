@@ -59,6 +59,20 @@ export function useSaveAccount() {
   })
 }
 
+export function useToggleArchiveAccount() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ id, archived }: { id: string; archived: boolean }) => {
+      const { error } = await supabase.from('accounts').update({ archived }).eq('id', id)
+      if (error) throw error
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['accounts'] })
+      queryClient.invalidateQueries({ queryKey: ['account_balances'] })
+    },
+  })
+}
+
 export function useDeleteAccount() {
   const queryClient = useQueryClient()
   return useMutation({

@@ -39,6 +39,9 @@ interface SavingsGoalFormProps {
 
 export function SavingsGoalForm({ open, onClose, goal }: SavingsGoalFormProps) {
   const { data: accounts = [] } = useAccounts()
+  const activeAccounts = accounts.filter(
+    (account) => !account.archived || account.id === goal?.account_id,
+  )
   const save = useSaveSavingsGoal()
   const {
     register,
@@ -131,7 +134,7 @@ export function SavingsGoalForm({ open, onClose, goal }: SavingsGoalFormProps) {
             <Label htmlFor="goal-account">Savings account</Label>
             <Select id="goal-account" {...register('account_id')}>
               <option value="">No specific account</option>
-              {accounts.map((account) => (
+              {activeAccounts.map((account) => (
                 <option key={account.id} value={account.id}>
                   {account.name}
                 </option>

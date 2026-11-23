@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
@@ -8,7 +8,9 @@ import { Button } from '../ui/Button'
 import { Input } from '../ui/Input'
 import { Label } from '../ui/Label'
 import { Modal } from '../ui/Modal'
+import { Select } from '../ui/Select'
 import { Textarea } from '../ui/Textarea'
+import { useAccounts } from '../../hooks/useAccounts'
 import { useSaveSavingsContribution } from '../../hooks/useSavings'
 import { parseAmount } from '../../lib/money'
 import { todayISO } from '../../lib/dates'
@@ -44,8 +46,28 @@ export function SavingsContributionForm({
   goal,
   contribution,
 }: SavingsContributionFormProps) {
+  const { data: accounts = [] } = useAccounts()
   const save = useSaveSavingsContribution()
   const [direction, setDirection] = useState<Direction>('deposit')
+  const [syncTransfer, setSyncTransfer] = useState(false)
+  const [counterpartyAccountId, setCounterpartyAccountId] = useState('')
+
+  const activeAccounts = useMemo(
+    () => accounts.filter((account) => !account.archived || account.id === goal.account_id),
+    [accounts, goal.account_id],
+  )
+  const goalAccount = activeAccounts.find((account) => account.id === goal.account_id)
+  const counterpartyAccounts = useMemo(
+    () => activeAccounts.filter((account) => account.id !== goal.account_id),
+    [activeAccounts, goal.account_id],
+  )
+  const canSyncTransfer = Boolean(goalAccount && counterpartyAccounts.length > 0)
+  const resolvedCounterpartyId = counterpartyAccounts.some(
+    (account) => account.id === counterpartyAccountId,
+  )
+    ? counterpartyAccountId
+    : (counterpartyAccounts[0]?.id ?? '')
+
   const {
     register,
     handleSubmit,
@@ -57,6 +79,9 @@ export function SavingsContributionForm({
     if (!open) return
     const isWithdrawal = (contribution ? Number(contribution.amount) : 0) < 0
     setDirection(isWithdrawal ? 'withdraw' : 'deposit')
+    setSyncTransfer(
+      contribution ? Boolean(contribution.transaction_id) && canSyncTransfer : canSyncTransfer,
+    )
     reset(
       contribution
         ? {
@@ -66,7 +91,7 @@ export function SavingsContributionForm({
           }
         : { ...EMPTY_VALUES, date: todayISO() },
     )
-  }, [open, contribution, reset])
+  }, [open, contribution, canSyncTransfer, reset])
 
   const onSubmit = handleSubmit((values) => {
     const amount = parseAmount(values.amount) * (direction === 'withdraw' ? -1 : 1)
@@ -77,6 +102,16 @@ export function SavingsContributionForm({
         amount,
         date: values.date,
         note: values.note.trim() || null,
+        syncTransfer:
+          canSyncTransfer && goal.account_id
+            ? {
+                enabled: syncTransfer && Boolean(resolvedCounterpartyId),
+                counterpartyAccountId: resolvedCounterpartyId,
+                goalAccountId: goal.account_id,
+                goalName: goal.name,
+                existingTransactionId: contribution?.transaction_id ?? null,
+              }
+            : undefined,
       },
       {
         onSuccess: () => {
@@ -149,6 +184,47 @@ export function SavingsContributionForm({
             {errors.date && <p className="text-xs text-rose-500">{errors.date.message}</p>}
           </div>
         </div>
+
+        {canSyncTransfer && goalAccount && (
+          <div className="space-y-3 rounded-xl border border-slate-200/80 bg-slate-50/70 p-3 dark:border-white/10 dark:bg-white/[0.03]">
+            <label className="flex cursor-pointer items-start gap-2.5">
+              <input
+                type="checkbox"
+                checked={syncTransfer}
+                onChange={(event) => setSyncTransfer(event.target.checked)}
+                className="mt-0.5 h-4 w-4 rounded border-slate-300 accent-blue-600"
+              />
+              <div>
+                <p className="text-xs font-medium text-slate-800 dark:text-slate-100">
+                  Also record account transfer
+                </p>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                  {direction === 'deposit'
+                    ? `Moves money into ${goalAccount.name}`
+                    : `Moves money out of ${goalAccount.name}`}
+                </p>
+              </div>
+            </label>
+            {syncTransfer && (
+              <div className="space-y-1.5">
+                <Label htmlFor="counterparty-account">
+                  {direction === 'deposit' ? 'From account' : 'To account'}
+                </Label>
+                <Select
+                  id="counterparty-account"
+                  value={resolvedCounterpartyId}
+                  onChange={(event) => setCounterpartyAccountId(event.target.value)}
+                >
+                  {counterpartyAccounts.map((account) => (
+                    <option key={account.id} value={account.id}>
+                      {account.name}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+            )}
+          </div>
+        )}
 
         <div className="space-y-1.5">
           <Label htmlFor="contribution-note">Note</Label>

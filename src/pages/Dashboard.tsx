@@ -2,6 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react
 import { useNavigate } from 'react-router-dom'
 import { format, subMonths } from 'date-fns'
 import {
+  AlertTriangle,
   ArrowDownLeft,
   ArrowRight,
   ArrowUpRight,
@@ -10,9 +11,12 @@ import {
   EyeOff,
   PiggyBank,
   Plus,
+  Repeat,
   Target,
   Wallet,
 } from 'lucide-react'
+import { toast } from 'sonner'
+import { Badge } from '../components/ui/Badge'
 import { Button } from '../components/ui/Button'
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/Card'
 import { EmptyState } from '../components/ui/EmptyState'
@@ -27,13 +31,15 @@ import { useBudgets } from '../hooks/useBudgets'
 import { useCategories } from '../hooks/useCategories'
 import { calculateMoneyLeftToSave } from '../hooks/useMoneyLeftToSave'
 import { usePaycheckPeriods } from '../hooks/usePaycheckPeriods'
+import { useLogRecurringTransaction, useRecurringTransactions } from '../hooks/useRecurring'
+import { useSavingsContributions } from '../hooks/useSavings'
 import { useTransactions } from '../hooks/useTransactions'
 import { useTheme } from '../context/ThemeContext'
 import {
   datesBetween,
+  dueDateInPeriod,
+  formatDate,
   isoDate,
-  monthKey,
-  monthRange,
   periodCutoff,
   periodDaysElapsed,
   periodLabel,
@@ -78,7 +84,6 @@ function ChartsSkeleton() {
 export function Dashboard() {
   const navigate = useNavigate()
   const { theme } = useTheme()
-  const month = monthKey()
   const today = todayISO()
 
   const [showBalances, setShowBalances] = useState(
@@ -104,6 +109,9 @@ export function Dashboard() {
   const { data: balances = [] } = useAccountBalances()
   const { data: budgets = [] } = useBudgets()
   const { data: categories = [] } = useCategories()
+  const { data: contributions = [] } = useSavingsContributions()
+  const { data: recurringData } = useRecurringTransactions()
+  const logRecurring = useLogRecurringTransaction()
   const { currentKey, resolve, isLoading: periodsLoading, isReady: periodsReady } =
     usePaycheckPeriods()
 
@@ -111,10 +119,9 @@ export function Dashboard() {
   const cutoff = periodCutoff(period, today)
   const elapsedDays = periodDaysElapsed(period, today)
 
-  const monthBounds = useMemo(() => monthRange(month), [month])
   const twoMonthsAgo = useMemo(() => isoDate(subMonths(new Date(), 2)), [])
-  const initialFrom = twoMonthsAgo < monthBounds.start ? twoMonthsAgo : monthBounds.start
-  const initialTo = today > monthBounds.end ? today : monthBounds.end
+  const initialFrom = twoMonthsAgo
+  const initialTo = today > period.end ? today : period.end
 
   const { data: initialTransactions = [], isLoading: isInitialLoading } = useTransactions({
     from: initialFrom,
@@ -132,6 +139,7 @@ export function Dashboard() {
     { enabled: !isInitialLoading && initialTransactions.length < 6 },
   )
 
+  const activeAccountsCount = accounts.filter((account) => !account.archived).length
   const netWorth = balances.reduce((sum, row) => sum + Number(row.balance), 0)
 
   const currentPeriod = useMemo(
@@ -144,14 +152,17 @@ export function Dashboard() {
     [needsOlderPeriod, olderPeriodTransactions, initialTransactions, period.start, cutoff],
   )
 
-  const currentMonth = useMemo(
-    () => initialTransactions.filter((transaction) => transaction.date.startsWith(month)),
-    [initialTransactions, month],
-  )
-
   const moneyLeft = useMemo(
-    () => calculateMoneyLeftToSave(currentPeriod, budgets, currentKey, period),
-    [currentPeriod, budgets, currentKey, period],
+    () =>
+      calculateMoneyLeftToSave(
+        currentPeriod,
+        budgets,
+        contributions,
+        currentKey,
+        period,
+        cutoff,
+      ),
+    [currentPeriod, budgets, contributions, currentKey, period, cutoff],
   )
 
   const { income, expense } = useMemo(() => {
@@ -219,7 +230,7 @@ export function Dashboard() {
 
   const spentByCategory = useMemo(() => {
     const map = new Map<string, number>()
-    for (const transaction of currentMonth) {
+    for (const transaction of currentPeriod) {
       if (transaction.type !== 'expense' || !transaction.category_id) continue
       map.set(
         transaction.category_id,
@@ -227,11 +238,11 @@ export function Dashboard() {
       )
     }
     return map
-  }, [currentMonth])
+  }, [currentPeriod])
 
-  const budgetHealth = useMemo(() => {
+  const allPeriodBudgets = useMemo(() => {
     return budgets
-      .filter((budget) => budget.period === month && budget.category_id)
+      .filter((budget) => budget.period === currentKey && Boolean(budget.category_id))
       .map((budget) => {
         const spent = spentByCategory.get(budget.category_id ?? '') ?? 0
         const amount = Number(budget.amount)
@@ -241,11 +252,41 @@ export function Dashboard() {
         return { id: budget.id, name, spent, amount, percent, threshold: budget.threshold }
       })
       .sort((a, b) => b.percent - a.percent)
-      .slice(0, 4)
-  }, [budgets, month, spentByCategory, categories])
+  }, [budgets, currentKey, spentByCategory, categories])
+
+  const budgetHealth = allPeriodBudgets.slice(0, 4)
+  const budgetAlerts = allPeriodBudgets.filter((budget) => budget.percent >= budget.threshold)
+  const hasOverBudget = budgetAlerts.some((budget) => budget.percent > 100)
+
+  const dueRecurring = useMemo(() => {
+    if (!periodsReady) return []
+    return (recurringData?.items ?? [])
+      .filter((item) => item.active && item.last_logged_period !== currentKey)
+      .map((item) => ({
+        item,
+        dueDate: dueDateInPeriod(period, item.day_of_month),
+      }))
+      .sort((a, b) => a.dueDate.localeCompare(b.dueDate))
+  }, [periodsReady, recurringData?.items, currentKey, period])
 
   const recent =
     initialTransactions.length >= 6 ? initialTransactions.slice(0, 6) : recentFallback
+
+  const moneyLeftHint = showBalances
+    ? [
+        `${formatCompact(moneyLeft.income)} income`,
+        `${formatCompact(moneyLeft.budgetTotal)} budgets`,
+        moneyLeft.budgetOverspend > 0
+          ? `${formatCompact(moneyLeft.budgetOverspend)} overspent`
+          : null,
+        moneyLeft.outsideBudgetExpense > 0
+          ? `${formatCompact(moneyLeft.outsideBudgetExpense)} outside`
+          : null,
+        moneyLeft.periodSavings > 0 ? `${formatCompact(moneyLeft.periodSavings)} saved` : null,
+      ]
+        .filter(Boolean)
+        .join(' − ')
+    : undefined
 
   return (
     <div>
@@ -295,14 +336,58 @@ export function Dashboard() {
         </Card>
       )}
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+      {budgetAlerts.length > 0 && (
+        <Card
+          className={
+            hasOverBudget
+              ? 'mb-4 border-rose-200/80 bg-rose-50/80 p-4 dark:border-rose-500/25 dark:bg-rose-500/10'
+              : 'mb-4 border-amber-200/80 bg-amber-50/80 p-4 dark:border-amber-500/25 dark:bg-amber-500/10'
+          }
+        >
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-start gap-2.5">
+              <AlertTriangle
+                className={
+                  hasOverBudget
+                    ? 'mt-0.5 h-4 w-4 shrink-0 text-rose-600 dark:text-rose-400'
+                    : 'mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400'
+                }
+              />
+              <div>
+                <p
+                  className={
+                    hasOverBudget
+                      ? 'text-xs font-semibold text-rose-800 dark:text-rose-200'
+                      : 'text-xs font-semibold text-amber-800 dark:text-amber-200'
+                  }
+                >
+                  {hasOverBudget ? 'Over budget alert' : 'Near budget limit'}
+                </p>
+                <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-300">
+                  {budgetAlerts
+                    .slice(0, 3)
+                    .map((item) => `${item.name} (${Math.round(item.percent)}%)`)
+                    .join(', ')}
+                  {budgetAlerts.length > 3 ? ` +${budgetAlerts.length - 3} more` : ''}
+                </p>
+              </div>
+            </div>
+            <Button variant="outline" size="sm" onClick={() => navigate('/budgets')}>
+              Review budgets
+            </Button>
+          </div>
+        </Card>
+      )}
+
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
         <StatCard
           label="Net worth"
           value={money(netWorth)}
-          compactValue={compactMoney(netWorth)}
-          hint={`${accounts.length} account${accounts.length === 1 ? '' : 's'}`}
+          hint={`${activeAccountsCount} active account${activeAccountsCount === 1 ? '' : 's'}`}
           icon={<Wallet className="h-4 w-4" />}
           emphasis
+          className="col-span-2"
+          valueClassName="text-2xl sm:text-3xl"
         />
         <StatCard
           label="Income this period"
@@ -329,14 +414,9 @@ export function Dashboard() {
           label="Money left to save"
           value={money(moneyLeft.amount)}
           compactValue={compactMoney(moneyLeft.amount)}
-          hint={
-            showBalances
-              ? `${formatCompact(moneyLeft.income)} income − ${formatCompact(moneyLeft.outsideBudgetExpense)} outside budget − ${formatCompact(moneyLeft.budgetTotal)} budgets`
-              : undefined
-          }
+          hint={moneyLeftHint}
           icon={<PiggyBank className="h-4 w-4" />}
           tone={moneyLeft.amount < 0 ? 'expense' : 'income'}
-          className="col-span-2 lg:col-span-1"
         />
       </div>
 
@@ -353,6 +433,68 @@ export function Dashboard() {
           compactMoney={compactMoney}
         />
       </Suspense>
+
+      {dueRecurring.length > 0 && (
+        <Card className="mt-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 p-5 pb-3">
+            <div className="flex items-center gap-2">
+              <CardTitle className="flex items-center gap-2">
+                <Repeat className="h-4 w-4" /> Due this period
+              </CardTitle>
+              <Badge variant="warning">{dueRecurring.length}</Badge>
+            </div>
+            <Button variant="ghost" size="sm" onClick={() => navigate('/transactions')}>
+              Manage
+            </Button>
+          </div>
+          <CardContent className="pt-0">
+            <div className="divide-y divide-slate-100 dark:divide-white/10">
+              {dueRecurring.slice(0, 4).map(({ item, dueDate }) => (
+                <div key={item.id} className="flex items-center justify-between gap-3 py-2.5">
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-medium text-slate-900 dark:text-slate-100">
+                      {item.name}
+                    </p>
+                    <p className="truncate text-xs text-slate-500 dark:text-slate-400">
+                      Due {formatDate(dueDate)}
+                      {item.account?.name ? ` · ${item.account.name}` : ''}
+                    </p>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-2.5">
+                    <span
+                      className={
+                        item.type === 'income'
+                          ? 'num text-sm font-semibold text-emerald-600 dark:text-emerald-400'
+                          : item.type === 'transfer'
+                            ? 'num text-sm font-semibold text-sky-600 dark:text-sky-400'
+                            : 'num text-sm font-semibold text-rose-600 dark:text-rose-400'
+                      }
+                    >
+                      {money(item.amount)}
+                    </span>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={logRecurring.isPending}
+                      onClick={() =>
+                        logRecurring.mutate(
+                          { item, period, periodKey: currentKey },
+                          {
+                            onSuccess: () => toast.success(`Logged "${item.name}"`),
+                            onError: (error) => toast.error(error.message),
+                          },
+                        )
+                      }
+                    >
+                      Log
+                    </Button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </CardContent>
+        </Card>
+      )}
 
       <div className="mt-4 grid gap-4 lg:grid-cols-2">
         <Card>

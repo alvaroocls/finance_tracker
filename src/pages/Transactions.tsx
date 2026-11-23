@@ -1,9 +1,27 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, CalendarDays, Filter, Plus, Search } from 'lucide-react'
+import {
+  ArrowDownLeft,
+  ArrowLeftRight,
+  ArrowUpRight,
+  CalendarDays,
+  CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  Filter,
+  Pause,
+  Pencil,
+  Play,
+  Plus,
+  Repeat,
+  Search,
+  Trash2,
+} from 'lucide-react'
 import { toast } from 'sonner'
+import { Badge } from '../components/ui/Badge'
 import { Button } from '../components/ui/Button'
 import { Card } from '../components/ui/Card'
+import { ConfirmDialog } from '../components/ui/ConfirmDialog'
 import { EmptyState } from '../components/ui/EmptyState'
 import { Input } from '../components/ui/Input'
 import { PageHeader } from '../components/ui/PageHeader'
@@ -14,15 +32,30 @@ import { StatCard } from '../components/ui/StatCard'
 import { TransactionItem } from '../components/transactions/TransactionItem'
 import { useAccounts } from '../hooks/useAccounts'
 import { useCategories } from '../hooks/useCategories'
+import {
+  useDeleteRecurringTransaction,
+  useLogRecurringTransaction,
+  useRecurringTransactions,
+  useToggleRecurringActive,
+} from '../hooks/useRecurring'
 import { useDeleteTransaction, useTransactions } from '../hooks/useTransactions'
 import { usePaycheckPeriods } from '../hooks/usePaycheckPeriods'
-import { periodDaysElapsed, periodLabel, todayISO } from '../lib/dates'
+import { dueDateInPeriod, formatDate, periodDaysElapsed, periodLabel, todayISO } from '../lib/dates'
 import { formatCompact, formatIDR } from '../lib/money'
-import type { TransactionType, TransactionWithRelations } from '../lib/types'
+import type {
+  RecurringTransactionWithRelations,
+  TransactionType,
+  TransactionWithRelations,
+} from '../lib/types'
 
 const TransactionForm = lazy(() =>
   import('../components/transactions/TransactionForm').then((m) => ({
     default: m.TransactionForm,
+  })),
+)
+const RecurringForm = lazy(() =>
+  import('../components/recurring/RecurringForm').then((m) => ({
+    default: m.RecurringForm,
   })),
 )
 
@@ -35,14 +68,27 @@ export function Transactions() {
   const [search, setSearch] = useState('')
   const [formOpen, setFormOpen] = useState(false)
   const [editing, setEditing] = useState<TransactionWithRelations | null>(null)
+  const [deletingTx, setDeletingTx] = useState<TransactionWithRelations | null>(null)
+
+  const [recurringOpen, setRecurringOpen] = useState(false)
+  const [recurringFormOpen, setRecurringFormOpen] = useState(false)
+  const [editingRecurring, setEditingRecurring] =
+    useState<RecurringTransactionWithRelations | null>(null)
+  const [deletingRecurring, setDeletingRecurring] =
+    useState<RecurringTransactionWithRelations | null>(null)
 
   const { data: accounts = [] } = useAccounts()
   const { data: categories = [] } = useCategories()
   const deleteTransaction = useDeleteTransaction()
+  const { data: recurringData } = useRecurringTransactions()
+  const logRecurring = useLogRecurringTransaction()
+  const toggleRecurring = useToggleRecurringActive()
+  const deleteRecurring = useDeleteRecurringTransaction()
   const { periods, currentKey, resolve, isReady: periodsReady } = usePaycheckPeriods()
 
   const periodKeyValue = selectedPeriod || currentKey
   const period = resolve(periodKeyValue)
+  const currentPeriodObj = resolve(currentKey)
   const { start, end } = period
   const { data: rawTransactions = [], isLoading: transactionsLoading } = useTransactions(
     {
@@ -96,6 +142,12 @@ export function Transactions() {
   const elapsedDays = periodDaysElapsed(period, todayISO())
   const dailyAverage = totals.expense / elapsedDays
 
+  const recurringItems = recurringData?.items ?? []
+  const recurringTableMissing = Boolean(recurringData?.tableMissing)
+  const dueCount = recurringItems.filter(
+    (item) => item.active && item.last_logged_period !== currentKey,
+  ).length
+
   const openCreate = () => {
     setEditing(null)
     setFormOpen(true)
@@ -106,10 +158,24 @@ export function Transactions() {
     setFormOpen(true)
   }
 
-  const handleDelete = (transaction: TransactionWithRelations) => {
-    if (!window.confirm('Delete this transaction?')) return
-    deleteTransaction.mutate(transaction.id, {
-      onSuccess: () => toast.success('Transaction deleted'),
+  const confirmDeleteTx = () => {
+    if (!deletingTx) return
+    deleteTransaction.mutate(deletingTx.id, {
+      onSuccess: () => {
+        toast.success('Transaction deleted')
+        setDeletingTx(null)
+      },
+      onError: (error) => toast.error(error.message),
+    })
+  }
+
+  const confirmDeleteRecurring = () => {
+    if (!deletingRecurring) return
+    deleteRecurring.mutate(deletingRecurring.id, {
+      onSuccess: () => {
+        toast.success('Recurring template deleted')
+        setDeletingRecurring(null)
+      },
       onError: (error) => toast.error(error.message),
     })
   }
@@ -151,6 +217,165 @@ export function Transactions() {
         />
       </div>
 
+      <Card className="mb-4 overflow-hidden">
+        <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
+          <button
+            type="button"
+            onClick={() => setRecurringOpen((open) => !open)}
+            className="flex cursor-pointer items-center gap-2 text-left"
+          >
+            <Repeat className="h-4 w-4 text-blue-600 dark:text-blue-400" />
+            <span className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+              Recurring bills & income
+            </span>
+            {dueCount > 0 && <Badge variant="warning">{dueCount} due</Badge>}
+            {dueCount === 0 && recurringItems.length > 0 && (
+              <Badge variant="income">{recurringItems.length}</Badge>
+            )}
+            {recurringOpen ? (
+              <ChevronUp className="h-4 w-4 text-slate-400" />
+            ) : (
+              <ChevronDown className="h-4 w-4 text-slate-400" />
+            )}
+          </button>
+          {!recurringTableMissing && (
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => {
+                setEditingRecurring(null)
+                setRecurringFormOpen(true)
+              }}
+            >
+              <Plus className="h-3.5 w-3.5" /> Add recurring
+            </Button>
+          )}
+        </div>
+
+        {recurringOpen && (
+          <div className="border-t border-slate-100 px-4 py-3 dark:border-white/10">
+            {recurringTableMissing ? (
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Run <code>supabase/migrations/0004_improvements.sql</code> in Supabase to enable
+                recurring bills & income templates.
+              </p>
+            ) : recurringItems.length === 0 ? (
+              <p className="py-2 text-xs text-slate-400">
+                No recurring templates yet. Add monthly bills, subscriptions, or salary for 1-tap logging.
+              </p>
+            ) : (
+              <div className="divide-y divide-slate-100 dark:divide-white/10">
+                {recurringItems.map((item) => {
+                  const isLogged = item.last_logged_period === currentKey
+                  const dueDate = dueDateInPeriod(currentPeriodObj, item.day_of_month)
+                  return (
+                    <div
+                      key={item.id}
+                      className="flex flex-wrap items-center justify-between gap-2 py-2.5"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <p
+                            className={
+                              item.active
+                                ? 'truncate text-sm font-medium text-slate-900 dark:text-slate-100'
+                                : 'truncate text-sm font-medium text-slate-400 line-through'
+                            }
+                          >
+                            {item.name}
+                          </p>
+                          {!item.active ? (
+                            <Badge>Paused</Badge>
+                          ) : isLogged ? (
+                            <Badge variant="income">
+                              <CheckCircle2 className="h-3 w-3" /> Logged
+                            </Badge>
+                          ) : (
+                            <Badge variant="warning">Due {formatDate(dueDate)}</Badge>
+                          )}
+                        </div>
+                        <p className="mt-0.5 truncate text-xs text-slate-500 dark:text-slate-400">
+                          {item.category?.name ??
+                            (item.type === 'transfer'
+                              ? `Transfer → ${item.transfer_account?.name ?? 'Account'}`
+                              : item.type)}
+                          {item.account?.name ? ` · ${item.account.name}` : ''}
+                        </p>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-1.5">
+                        <span
+                          className={
+                            item.type === 'income'
+                              ? 'num mr-1 text-sm font-semibold text-emerald-600 dark:text-emerald-400'
+                              : item.type === 'transfer'
+                                ? 'num mr-1 text-sm font-semibold text-sky-600 dark:text-sky-400'
+                                : 'num mr-1 text-sm font-semibold text-rose-600 dark:text-rose-400'
+                          }
+                        >
+                          {formatIDR(item.amount)}
+                        </span>
+                        {item.active && !isLogged && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            disabled={logRecurring.isPending}
+                            onClick={() =>
+                              logRecurring.mutate(
+                                { item, period: currentPeriodObj, periodKey: currentKey },
+                                {
+                                  onSuccess: () => toast.success(`Logged "${item.name}"`),
+                                  onError: (error) => toast.error(error.message),
+                                },
+                              )
+                            }
+                          >
+                            Log
+                          </Button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() =>
+                            toggleRecurring.mutate({ id: item.id, active: !item.active })
+                          }
+                          className="cursor-pointer rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-white/10 dark:hover:text-slate-200"
+                          aria-label={item.active ? 'Pause template' : 'Resume template'}
+                          title={item.active ? 'Pause' : 'Resume'}
+                        >
+                          {item.active ? (
+                            <Pause className="h-3.5 w-3.5" />
+                          ) : (
+                            <Play className="h-3.5 w-3.5" />
+                          )}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingRecurring(item)
+                            setRecurringFormOpen(true)
+                          }}
+                          className="cursor-pointer rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-white/10 dark:hover:text-slate-200"
+                          aria-label="Edit recurring template"
+                        >
+                          <Pencil className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setDeletingRecurring(item)}
+                          className="cursor-pointer rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-500/10 dark:hover:text-rose-300"
+                          aria-label="Delete recurring template"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+            )}
+          </div>
+        )}
+      </Card>
+
       <Card className="mb-4 p-3">
         <div className="flex flex-wrap items-center gap-2">
           <span className="hidden items-center gap-1.5 rounded-lg bg-slate-100 px-2.5 py-1.5 text-xs font-semibold text-slate-500 dark:bg-white/5 dark:text-slate-400 sm:flex">
@@ -183,6 +408,7 @@ export function Transactions() {
             {accounts.map((account) => (
               <option key={account.id} value={account.id}>
                 {account.name}
+                {account.archived ? ' (Archived)' : ''}
               </option>
             ))}
           </Select>
@@ -244,7 +470,7 @@ export function Transactions() {
                   key={transaction.id}
                   transaction={transaction}
                   onEdit={openEdit}
-                  onDelete={handleDelete}
+                  onDelete={setDeletingTx}
                 />
               ))}
             </div>
@@ -261,6 +487,42 @@ export function Transactions() {
           />
         </Suspense>
       )}
+
+      {recurringFormOpen && (
+        <Suspense fallback={null}>
+          <RecurringForm
+            open={recurringFormOpen}
+            onClose={() => setRecurringFormOpen(false)}
+            item={editingRecurring}
+          />
+        </Suspense>
+      )}
+
+      <ConfirmDialog
+        open={Boolean(deletingTx)}
+        onClose={() => setDeletingTx(null)}
+        onConfirm={confirmDeleteTx}
+        loading={deleteTransaction.isPending}
+        title="Delete transaction?"
+        description={
+          deletingTx
+            ? `${deletingTx.category?.name ?? deletingTx.type} (${formatIDR(deletingTx.amount)}) on ${formatDate(deletingTx.date)}.`
+            : undefined
+        }
+      />
+
+      <ConfirmDialog
+        open={Boolean(deletingRecurring)}
+        onClose={() => setDeletingRecurring(null)}
+        onConfirm={confirmDeleteRecurring}
+        loading={deleteRecurring.isPending}
+        title="Delete recurring template?"
+        description={
+          deletingRecurring
+            ? `Remove "${deletingRecurring.name}". Previously logged transactions will remain.`
+            : undefined
+        }
+      />
     </div>
   )
 }

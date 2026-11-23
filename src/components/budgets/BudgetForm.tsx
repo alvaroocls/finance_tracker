@@ -14,7 +14,7 @@ import { parseAmount } from '../../lib/money'
 import type { Budget } from '../../lib/types'
 
 const schema = z.object({
-  category_id: z.string(),
+  category_id: z.string().min(1, 'Choose a category'),
   amount: z.string().refine((value) => parseAmount(value) > 0, 'Enter a budget amount'),
   threshold: z
     .string()
@@ -74,11 +74,11 @@ export function BudgetForm({
   const expenseCategories = categories.filter((category) => category.type === 'expense')
 
   const onSubmit = handleSubmit((values) => {
-    const categoryId = values.category_id || null
+    const categoryId = values.category_id
     const existing = budgets.find(
       (item) =>
         item.period === periodKey &&
-        (item.category_id ?? null) === categoryId &&
+        item.category_id === categoryId &&
         item.id !== budget?.id,
     )
 
@@ -89,7 +89,6 @@ export function BudgetForm({
         period: periodKey,
         amount: parseAmount(values.amount),
         threshold: Number(values.threshold),
-        rollover: budget?.rollover ?? false,
       },
       {
         onSuccess: () => {
@@ -107,7 +106,7 @@ export function BudgetForm({
     <Modal
       open={open}
       onClose={onClose}
-      title={budget ? 'Edit budget' : 'Set budget'}
+      title={budget ? 'Edit budget' : 'Set category budget'}
       description={`Budget for ${periodLabelText}`}
       footer={
         <>
@@ -124,13 +123,25 @@ export function BudgetForm({
         <div className="space-y-1.5">
           <Label htmlFor="budget-category">Category</Label>
           <Select id="budget-category" {...register('category_id')}>
-            <option value="">Overall (all expenses)</option>
-            {expenseCategories.map((category) => (
-              <option key={category.id} value={category.id}>
-                {category.name}
-              </option>
-            ))}
+            <option value="">Select category…</option>
+            {expenseCategories.map((category) => {
+              const hasExisting = budgets.some(
+                (item) =>
+                  item.period === periodKey &&
+                  item.category_id === category.id &&
+                  item.id !== budget?.id,
+              )
+              return (
+                <option key={category.id} value={category.id}>
+                  {category.name}
+                  {hasExisting ? ' (already set — will update)' : ''}
+                </option>
+              )
+            })}
           </Select>
+          {errors.category_id && (
+            <p className="text-xs text-rose-500">{errors.category_id.message}</p>
+          )}
         </div>
 
         <div className="grid grid-cols-2 gap-3">
@@ -158,7 +169,7 @@ export function BudgetForm({
           </div>
         </div>
         <p className="text-xs text-slate-400">
-          You will see a warning once spending passes the alert threshold.
+          Your total budget automatically sums all category budgets for the period.
         </p>
       </form>
     </Modal>

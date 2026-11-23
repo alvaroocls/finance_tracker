@@ -11,6 +11,7 @@ interface StatCardProps {
   tone?: 'default' | 'income' | 'expense'
   emphasis?: boolean
   className?: string
+  valueClassName?: string
 }
 
 export function StatCard({
@@ -22,11 +23,12 @@ export function StatCard({
   tone = 'default',
   emphasis = false,
   className,
+  valueClassName,
 }: StatCardProps) {
   return (
     <Card
       className={cn(
-        'relative overflow-hidden p-5',
+        'relative min-w-0 overflow-hidden p-5',
         emphasis &&
           'border-transparent bg-gradient-to-br from-blue-600 via-blue-600 to-blue-700 shadow-lg shadow-blue-600/25 dark:border-transparent dark:from-blue-600 dark:via-blue-700 dark:to-blue-800',
         className,
@@ -69,8 +71,9 @@ export function StatCard({
             {label}
           </p>
           <p
+            title={value}
             className={cn(
-              'num mt-2 truncate font-display text-2xl font-semibold tracking-tight',
+              'num mt-2 truncate font-display text-lg font-semibold tracking-tight sm:text-xl xl:text-2xl',
               emphasis
                 ? 'text-white'
                 : tone === 'income'
@@ -78,6 +81,7 @@ export function StatCard({
                   : tone === 'expense'
                     ? 'text-rose-600 dark:text-rose-400'
                     : 'text-slate-900 dark:text-white',
+              valueClassName,
             )}
           >
             {compactValue ? (

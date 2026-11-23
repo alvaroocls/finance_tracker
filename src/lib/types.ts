@@ -1,12 +1,15 @@
 export type AccountType = 'cash' | 'bank' | 'ewallet' | 'credit_card'
 export type CategoryType = 'income' | 'expense'
 export type TransactionType = 'income' | 'expense' | 'transfer'
+export type CycleMode = 'auto' | 'fixed_day' | 'calendar'
 
 export interface Profile {
   id: string
   email: string | null
   display_name: string | null
   currency: string
+  cycle_mode?: CycleMode
+  payday?: number | null
   created_at: string
 }
 
@@ -33,7 +36,7 @@ export interface Category {
   user_id: string
   name: string
   type: CategoryType
-  icon: string | null
+  icon?: string | null
   color: string
   is_default: boolean
   created_at: string
@@ -67,7 +70,7 @@ export interface Budget {
   period: string
   amount: number
   threshold: number
-  rollover: boolean
+  rollover?: boolean
   created_at: string
 }
 
@@ -90,7 +93,31 @@ export interface SavingsContribution {
   amount: number
   date: string
   note: string | null
+  transaction_id?: string | null
   created_at: string
+}
+
+export interface RecurringTransaction {
+  id: string
+  user_id: string
+  name: string
+  type: TransactionType
+  amount: number
+  account_id: string
+  category_id: string | null
+  transfer_account_id: string | null
+  day_of_month: number
+  note: string | null
+  active: boolean
+  last_logged_period: string | null
+  created_at: string
+}
+
+export interface RecurringTransactionWithRelations
+  extends Omit<RecurringTransaction, 'user_id' | 'created_at'> {
+  account: Pick<Account, 'id' | 'name'> | null
+  category: Pick<Category, 'id' | 'name' | 'color'> | null
+  transfer_account: Pick<Account, 'id' | 'name'> | null
 }
 
 export const ACCOUNT_TYPE_LABELS: Record<AccountType, string> = {

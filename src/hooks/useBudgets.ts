@@ -5,11 +5,15 @@ import type { Budget } from '../lib/types'
 
 export interface BudgetInput {
   id?: string
-  category_id: string | null
+  category_id: string
   period: string
   amount: number
   threshold: number
-  rollover: boolean
+}
+
+export interface CopyBudgetsInput {
+  targetPeriod: string
+  items: Array<{ category_id: string; amount: number; threshold: number }>
 }
 
 export function useBudgets() {
@@ -39,6 +43,26 @@ export function useSaveBudget() {
       }
       const userId = await requireUserId()
       const { error } = await supabase.from('budgets').insert({ ...fields, user_id: userId })
+      if (error) throw error
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['budgets'] }),
+  })
+}
+
+export function useCopyBudgets() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ targetPeriod, items }: CopyBudgetsInput) => {
+      if (items.length === 0) return
+      const userId = await requireUserId()
+      const rows = items.map((item) => ({
+        user_id: userId,
+        period: targetPeriod,
+        category_id: item.category_id,
+        amount: item.amount,
+        threshold: item.threshold,
+      }))
+      const { error } = await supabase.from('budgets').insert(rows)
       if (error) throw error
     },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['budgets'] }),

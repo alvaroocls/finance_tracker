@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useMemo } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
@@ -10,10 +10,10 @@ import { Modal } from '../ui/Modal'
 import { Select } from '../ui/Select'
 import { Textarea } from '../ui/Textarea'
 import { useAccounts } from '../../hooks/useAccounts'
-import { useCategories, useSaveCategory } from '../../hooks/useCategories'
+import { useCategories } from '../../hooks/useCategories'
 import { useSaveTransaction } from '../../hooks/useTransactions'
 import { parseAmount } from '../../lib/money'
-import { todayISO } from '../../lib/dates'
+import { looksLikeSalary, todayISO } from '../../lib/dates'
 import { cn } from '../../lib/cn'
 import type { TransactionType, TransactionWithRelations } from '../../lib/types'
 
@@ -72,24 +72,21 @@ const TYPE_STYLES: Record<TransactionType, string> = {
   transfer: 'border-sky-200 bg-sky-50 text-sky-700 dark:border-sky-500/40 dark:bg-sky-500/10 dark:text-sky-300',
 }
 
-const INCOME_QUICK_CATEGORIES = [
-  {
-    name: 'Salary',
-    color: '#10b981',
-    matches: (name: string) => /salary|gaji|payroll|paycheck|upah/i.test(name),
-  },
-  {
-    name: 'Others',
-    color: '#84cc16',
-    matches: (name: string) => name.startsWith('other'),
-  },
-]
-
 export function TransactionForm({ open, onClose, transaction, defaultType }: TransactionFormProps) {
   const { data: accounts = [] } = useAccounts()
   const { data: categories = [] } = useCategories()
   const save = useSaveTransaction()
-  const saveCategory = useSaveCategory()
+
+  const activeAccounts = useMemo(
+    () =>
+      accounts.filter(
+        (account) =>
+          !account.archived ||
+          account.id === transaction?.account_id ||
+          account.id === transaction?.transfer_account_id,
+      ),
+    [accounts, transaction?.account_id, transaction?.transfer_account_id],
+  )
 
   const {
     register,
@@ -126,33 +123,21 @@ export function TransactionForm({ open, onClose, transaction, defaultType }: Tra
 
   useEffect(() => {
     if (!open || transaction) return
-    if (!accountId && accounts.length > 0) {
-      setValue('account_id', accounts[0].id)
+    if (!accountId && activeAccounts.length > 0) {
+      setValue('account_id', activeAccounts[0].id)
     }
-  }, [open, transaction, accounts, accountId, setValue])
+  }, [open, transaction, activeAccounts, accountId, setValue])
 
-  const filteredCategories = categories.filter((category) => category.type === type)
-
-  const findIncomeCategory = (matches: (name: string) => boolean) =>
-    filteredCategories.find((category) => matches(category.name.trim().toLowerCase()))
-
-  const selectIncomeCategory = async (item: (typeof INCOME_QUICK_CATEGORIES)[number]) => {
-    const existing = findIncomeCategory(item.matches)
-    if (existing) {
-      setValue('category_id', existing.id, { shouldValidate: true })
-      return
-    }
-    try {
-      const id = await saveCategory.mutateAsync({
-        name: item.name,
-        type: 'income',
-        color: item.color,
-      })
-      setValue('category_id', id, { shouldValidate: true })
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Could not create category')
-    }
-  }
+  const filteredCategories = useMemo(() => {
+    const matching = categories.filter((category) => category.type === type)
+    if (type !== 'income') return matching
+    return [...matching].sort((a, b) => {
+      const aSalary = looksLikeSalary(a.name) ? 0 : 1
+      const bSalary = looksLikeSalary(b.name) ? 0 : 1
+      if (aSalary !== bSalary) return aSalary - bSalary
+      return a.name.localeCompare(b.name)
+    })
+  }, [categories, type])
 
   const onSubmit = handleSubmit((values) => {
     save.mutate(
@@ -238,7 +223,7 @@ export function TransactionForm({ open, onClose, transaction, defaultType }: Tra
             <Label htmlFor="account_id">{type === 'transfer' ? 'From account' : 'Account'}</Label>
             <Select id="account_id" {...register('account_id')}>
               <option value="">Select…</option>
-              {accounts.map((account) => (
+              {activeAccounts.map((account) => (
                 <option key={account.id} value={account.id}>
                   {account.name}
                 </option>
@@ -255,7 +240,7 @@ export function TransactionForm({ open, onClose, transaction, defaultType }: Tra
             <Label htmlFor="transfer_account_id">To account</Label>
             <Select id="transfer_account_id" {...register('transfer_account_id')}>
               <option value="">Select…</option>
-              {accounts.map((account) => (
+              {activeAccounts.map((account) => (
                 <option key={account.id} value={account.id}>
                   {account.name}
                 </option>
@@ -270,60 +255,35 @@ export function TransactionForm({ open, onClose, transaction, defaultType }: Tra
             <div className="flex items-center justify-between gap-2">
               <Label htmlFor="category_id">Category</Label>
               <span className="text-[11px] text-slate-400">
-                {type === 'income' ? 'Quick pick' : 'All categories'}
+                {type === 'income' ? 'Income categories' : 'All categories'}
               </span>
             </div>
             <input id="category_id" type="hidden" {...register('category_id')} />
             <div className="flex flex-wrap gap-1.5">
-              {type === 'income'
-                ? INCOME_QUICK_CATEGORIES.map((item) => {
-                    const matched = findIncomeCategory(item.matches)
-                    const active = !!matched && categoryId === matched.id
-                    return (
-                      <button
-                        key={item.name}
-                        type="button"
-                        disabled={saveCategory.isPending}
-                        onClick={() => void selectIncomeCategory(item)}
-                        className={cn(
-                          'flex cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50',
-                          active
-                            ? 'border-blue-400 bg-blue-50 text-blue-700 dark:bg-blue-500/10 dark:text-blue-300'
-                            : 'border-slate-200 text-slate-600 hover:bg-slate-50 dark:border-white/10 dark:text-slate-300 dark:hover:bg-white/5',
-                        )}
-                      >
-                        <span
-                          className="h-2 w-2 rounded-full"
-                          style={{ backgroundColor: matched?.color ?? item.color }}
-                        />
-                        {item.name}
-                      </button>
-                    )
-                  })
-                : filteredCategories.map((category) => (
-                    <button
-                      key={category.id}
-                      type="button"
-                      onClick={() =>
-                        setValue('category_id', category.id, { shouldValidate: true })
-                      }
-                      className={cn(
-                        'flex cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors',
-                        categoryId === category.id
-                          ? 'border-blue-400 bg-blue-50 text-blue-700 dark:bg-blue-500/10 dark:text-blue-300'
-                          : 'border-slate-200 text-slate-600 hover:bg-slate-50 dark:border-white/10 dark:text-slate-300 dark:hover:bg-white/5',
-                      )}
-                    >
-                      <span
-                        className="h-2 w-2 rounded-full"
-                        style={{ backgroundColor: category.color }}
-                      />
-                      {category.name}
-                    </button>
-                  ))}
+              {filteredCategories.map((category) => (
+                <button
+                  key={category.id}
+                  type="button"
+                  onClick={() =>
+                    setValue('category_id', category.id, { shouldValidate: true })
+                  }
+                  className={cn(
+                    'flex cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors',
+                    categoryId === category.id
+                      ? 'border-blue-400 bg-blue-50 text-blue-700 dark:bg-blue-500/10 dark:text-blue-300'
+                      : 'border-slate-200 text-slate-600 hover:bg-slate-50 dark:border-white/10 dark:text-slate-300 dark:hover:bg-white/5',
+                  )}
+                >
+                  <span
+                    className="h-2 w-2 rounded-full"
+                    style={{ backgroundColor: category.color }}
+                  />
+                  {category.name}
+                </button>
+              ))}
             </div>
-            {type === 'expense' && filteredCategories.length === 0 && (
-              <p className="text-xs text-slate-400">Add expense categories in Settings.</p>
+            {filteredCategories.length === 0 && (
+              <p className="text-xs text-slate-400">Add {type} categories in Settings.</p>
             )}
             {errors.category_id && (
               <p className="text-xs text-rose-500">{errors.category_id.message}</p>

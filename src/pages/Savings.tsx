@@ -10,8 +10,10 @@ import {
   Trash2,
 } from 'lucide-react'
 import { toast } from 'sonner'
+import { Badge } from '../components/ui/Badge'
 import { Button } from '../components/ui/Button'
 import { Card } from '../components/ui/Card'
+import { ConfirmDialog } from '../components/ui/ConfirmDialog'
 import { EmptyState } from '../components/ui/EmptyState'
 import { PageHeader } from '../components/ui/PageHeader'
 import { Progress } from '../components/ui/Progress'
@@ -45,6 +47,8 @@ export function Savings() {
   const [editingGoal, setEditingGoal] = useState<SavingsGoal | null>(null)
   const [contributionGoal, setContributionGoal] = useState<SavingsGoal | null>(null)
   const [editingContribution, setEditingContribution] = useState<SavingsContribution | null>(null)
+  const [deletingGoal, setDeletingGoal] = useState<SavingsGoal | null>(null)
+  const [deletingContribution, setDeletingContribution] = useState<SavingsContribution | null>(null)
 
   const { data: goals = [], isLoading } = useSavingsGoals()
   const { data: contributions = [] } = useSavingsContributions()
@@ -67,7 +71,9 @@ export function Savings() {
   const totals = useMemo(() => {
     const saved = goals.reduce((sum, goal) => sum + (savedByGoal.get(goal.id) ?? 0), 0)
     const target = goals.reduce((sum, goal) => sum + Number(goal.target_amount), 0)
-    const completed = goals.filter((goal) => (savedByGoal.get(goal.id) ?? 0) >= Number(goal.target_amount)).length
+    const completed = goals.filter(
+      (goal) => (savedByGoal.get(goal.id) ?? 0) >= Number(goal.target_amount),
+    ).length
     return { saved, target, completed, percent: target > 0 ? (saved / target) * 100 : 0 }
   }, [goals, savedByGoal])
 
@@ -86,21 +92,42 @@ export function Savings() {
     setEditingContribution(null)
   }
 
-  const handleDeleteGoal = (goal: SavingsGoal) => {
-    if (!window.confirm(`Delete savings goal "${goal.name}" and its contributions?`)) return
-    deleteGoal.mutate(goal.id, {
-      onSuccess: () => toast.success('Savings goal deleted'),
+  const confirmDeleteGoal = () => {
+    if (!deletingGoal) return
+    deleteGoal.mutate(deletingGoal.id, {
+      onSuccess: () => {
+        toast.success('Savings goal deleted')
+        setDeletingGoal(null)
+      },
       onError: (error) => toast.error(error.message),
     })
   }
 
-  const handleDeleteContribution = (contribution: SavingsContribution) => {
-    if (!window.confirm('Delete this contribution?')) return
-    deleteContribution.mutate(contribution.id, {
-      onSuccess: () => toast.success('Contribution deleted'),
-      onError: (error) => toast.error(error.message),
-    })
+  const confirmDeleteContribution = () => {
+    if (!deletingContribution) return
+    deleteContribution.mutate(
+      { id: deletingContribution.id, transactionId: deletingContribution.transaction_id },
+      {
+        onSuccess: () => {
+          toast.success('Contribution deleted')
+          setDeletingContribution(null)
+        },
+        onError: (error) => toast.error(error.message),
+      },
+    )
   }
+
+  const moneyLeftHint = [
+    `${formatCompact(moneyLeft.income)} income`,
+    `${formatCompact(moneyLeft.budgetTotal)} budgets`,
+    moneyLeft.budgetOverspend > 0 ? `${formatCompact(moneyLeft.budgetOverspend)} overspent` : null,
+    moneyLeft.outsideBudgetExpense > 0
+      ? `${formatCompact(moneyLeft.outsideBudgetExpense)} outside`
+      : null,
+    moneyLeft.periodSavings > 0 ? `${formatCompact(moneyLeft.periodSavings)} saved` : null,
+  ]
+    .filter(Boolean)
+    .join(' − ')
 
   return (
     <div>
@@ -139,7 +166,7 @@ export function Savings() {
           label="Money left to save"
           value={formatIDR(moneyLeft.amount)}
           compactValue={formatCompact(moneyLeft.amount)}
-          hint={`${formatCompact(moneyLeft.income)} income − ${formatCompact(moneyLeft.outsideBudgetExpense)} outside − ${formatCompact(moneyLeft.budgetTotal)} budgets`}
+          hint={moneyLeftHint}
           icon={<PiggyBank className="h-4 w-4" />}
           tone={moneyLeft.amount < 0 ? 'expense' : 'income'}
         />
@@ -206,7 +233,7 @@ export function Savings() {
                     </button>
                     <button
                       type="button"
-                      onClick={() => handleDeleteGoal(goal)}
+                      onClick={() => setDeletingGoal(goal)}
                       className="cursor-pointer rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-500/10 dark:hover:text-rose-300"
                       aria-label="Delete savings goal"
                     >
@@ -255,9 +282,7 @@ export function Savings() {
                         >
                           <span
                             className={
-                              isDeposit
-                                ? 'text-emerald-500'
-                                : 'text-rose-500'
+                              isDeposit ? 'text-emerald-500' : 'text-rose-500'
                             }
                           >
                             {isDeposit ? (
@@ -270,9 +295,14 @@ export function Savings() {
                             <p className="truncate text-slate-600 dark:text-slate-300">
                               {contribution.note || (isDeposit ? 'Deposit' : 'Withdrawal')}
                             </p>
-                            <p className="text-[10px] text-slate-400">
-                              {formatDate(contribution.date)}
-                            </p>
+                            <div className="flex items-center gap-1.5 text-[10px] text-slate-400">
+                              <span>{formatDate(contribution.date)}</span>
+                              {contribution.transaction_id && (
+                                <Badge variant="transfer" className="px-1.5 py-0 text-[9px]">
+                                  Synced
+                                </Badge>
+                              )}
+                            </div>
                           </div>
                           <span
                             className={
@@ -296,7 +326,7 @@ export function Savings() {
                           </button>
                           <button
                             type="button"
-                            onClick={() => handleDeleteContribution(contribution)}
+                            onClick={() => setDeletingContribution(contribution)}
                             className="cursor-pointer rounded-lg p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-500/10 dark:hover:text-rose-300"
                             aria-label="Delete contribution"
                           >
@@ -339,6 +369,28 @@ export function Savings() {
           />
         </Suspense>
       )}
+
+      <ConfirmDialog
+        open={Boolean(deletingGoal)}
+        onClose={() => setDeletingGoal(null)}
+        onConfirm={confirmDeleteGoal}
+        loading={deleteGoal.isPending}
+        title={deletingGoal ? `Delete "${deletingGoal.name}"?` : 'Delete savings goal?'}
+        description="This removes the goal and all its contribution entries."
+      />
+
+      <ConfirmDialog
+        open={Boolean(deletingContribution)}
+        onClose={() => setDeletingContribution(null)}
+        onConfirm={confirmDeleteContribution}
+        loading={deleteContribution.isPending}
+        title="Delete contribution?"
+        description={
+          deletingContribution?.transaction_id
+            ? 'This will also remove its synced account transfer transaction.'
+            : undefined
+        }
+      />
     </div>
   )
 }

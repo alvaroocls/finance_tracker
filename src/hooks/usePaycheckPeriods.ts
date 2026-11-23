@@ -11,6 +11,7 @@ import {
   todayISO,
 } from '../lib/dates'
 import { supabase } from '../lib/supabase'
+import { useProfile } from './useProfile'
 
 interface SalaryRow {
   date: string
@@ -20,11 +21,16 @@ interface SalaryRow {
 
 export function usePaycheckPeriods() {
   const today = todayISO()
+  const { data: profile } = useProfile()
+  const cycleMode = profile?.cycle_mode ?? 'auto'
+  const payday = profile?.payday ?? null
+
   const from = useMemo(() => isoDate(subMonths(new Date(), 12)), [])
   const to = useMemo(() => isoDate(addMonths(new Date(), 1)), [])
 
-  const { data: salaryDates = [], isLoading } = useQuery({
+  const { data: salaryDates = [], isLoading: salaryLoading } = useQuery({
     queryKey: ['salary_dates', from, to],
+    enabled: cycleMode === 'auto',
     staleTime: 5 * 60_000,
     queryFn: async () => {
       const { data, error } = await supabase
@@ -45,17 +51,28 @@ export function usePaycheckPeriods() {
     },
   })
 
-  const periods = useMemo(() => periodsForSelection(salaryDates, today), [salaryDates, today])
-  const current = useMemo(() => currentPaycheckPeriod(salaryDates, today), [salaryDates, today])
+  const options = useMemo(() => ({ mode: cycleMode, payday }), [cycleMode, payday])
+  const periods = useMemo(
+    () => periodsForSelection(salaryDates, today, 12, 1, options),
+    [salaryDates, today, options],
+  )
+  const current = useMemo(
+    () => currentPaycheckPeriod(salaryDates, today, options),
+    [salaryDates, today, options],
+  )
   const resolve = useCallback(
-    (key: string) => periodForKey(key, salaryDates, today),
-    [salaryDates, today],
+    (key: string) => periodForKey(key, salaryDates, today, options),
+    [salaryDates, today, options],
   )
 
+  const isLoading = cycleMode === 'auto' && salaryLoading
+
   return {
+    cycleMode,
+    payday,
     periods,
     currentKey: periodKey(current),
-    hasSalary: salaryDates.length > 0,
+    hasSalary: cycleMode === 'auto' && salaryDates.length > 0,
     isLoading,
     isReady: !isLoading,
     resolve,

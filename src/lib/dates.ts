@@ -7,6 +7,7 @@ import {
   subMonths,
 } from 'date-fns'
 import { id as localeId } from 'date-fns/locale'
+import type { CycleMode } from './types'
 
 export function todayISO(): string {
   return format(new Date(), 'yyyy-MM-dd')
@@ -58,8 +59,49 @@ export interface PaycheckPeriod {
   isFallback: boolean
 }
 
+export interface PayCycleOptions {
+  mode?: CycleMode
+  payday?: number | null
+}
+
 function uniqueSortedDates(dates: string[]): string[] {
   return [...new Set(dates)].sort()
+}
+
+function clampPayday(payday: number): number {
+  return Math.min(28, Math.max(1, Math.trunc(payday)))
+}
+
+function fixedDayPeriodFromStart(
+  year: number,
+  monthIndex: number,
+  payday: number,
+): PaycheckPeriod {
+  const day = clampPayday(payday)
+  const startDate = new Date(year, monthIndex, day)
+  const endDate = addDays(new Date(year, monthIndex + 1, day), -1)
+  return { start: isoDate(startDate), end: isoDate(endDate), isFallback: false }
+}
+
+function fixedDayPeriodForDate(today: string, payday: number): PaycheckPeriod {
+  const day = clampPayday(payday)
+  const date = new Date(`${today}T00:00:00`)
+  const monthIndex = date.getDate() >= day ? date.getMonth() : date.getMonth() - 1
+  return fixedDayPeriodFromStart(date.getFullYear(), monthIndex, day)
+}
+
+function fixedDayPeriodsForSelection(
+  today: string,
+  payday: number,
+  monthsBack = 12,
+  monthsForward = 1,
+): PaycheckPeriod[] {
+  const current = fixedDayPeriodForDate(today, payday)
+  const base = new Date(`${current.start}T00:00:00`)
+  return Array.from({ length: monthsBack + monthsForward + 1 }, (_, index) => {
+    const d = subMonths(base, monthsBack - index)
+    return fixedDayPeriodFromStart(d.getFullYear(), d.getMonth(), payday)
+  })
 }
 
 export function paycheckPeriodFromStart(start: string, salaryDates: string[]): PaycheckPeriod {
@@ -73,10 +115,23 @@ export function paycheckPeriodFromStart(start: string, salaryDates: string[]): P
 export function currentPaycheckPeriod(
   salaryDates: string[],
   today: string = todayISO(),
+  options?: PayCycleOptions,
 ): PaycheckPeriod {
+  const mode = options?.mode ?? 'auto'
+  const payday = options?.payday ?? null
+
+  if (mode === 'calendar') {
+    return { ...monthRange(monthKey(new Date(`${today}T00:00:00`))), isFallback: true }
+  }
+
+  if (mode === 'fixed_day' && payday) {
+    return fixedDayPeriodForDate(today, payday)
+  }
+
   const past = uniqueSortedDates(salaryDates).filter((date) => date <= today)
 
   if (past.length === 0) {
+    if (payday) return fixedDayPeriodForDate(today, payday)
     return { ...monthRange(monthKey(new Date(`${today}T00:00:00`))), isFallback: true }
   }
 
@@ -92,17 +147,32 @@ export function periodsForSelection(
   today: string = todayISO(),
   monthsBack = 12,
   monthsForward = 1,
+  options?: PayCycleOptions,
 ): PaycheckPeriod[] {
+  const mode = options?.mode ?? 'auto'
+  const payday = options?.payday ?? null
   const baseDate = new Date(`${today}T00:00:00`)
-  if (salaryDates.length === 0) {
-    return Array.from({ length: monthsBack + monthsForward + 1 }, (_, index) =>
+
+  const calendarMonths = () =>
+    Array.from({ length: monthsBack + monthsForward + 1 }, (_, index) =>
       monthKey(subMonths(baseDate, monthsBack - index)),
     ).map((month) => ({ ...monthRange(month), isFallback: true }))
+
+  if (mode === 'calendar') {
+    return calendarMonths()
+  }
+
+  if (mode === 'fixed_day') {
+    return payday ? fixedDayPeriodsForSelection(today, payday, monthsBack, monthsForward) : calendarMonths()
+  }
+
+  if (salaryDates.length === 0) {
+    return payday ? fixedDayPeriodsForSelection(today, payday, monthsBack, monthsForward) : calendarMonths()
   }
 
   const sorted = uniqueSortedDates(salaryDates)
   const lookback = isoDate(subMonths(baseDate, monthsBack))
-  const current = currentPaycheckPeriod(sorted, today)
+  const current = currentPaycheckPeriod(sorted, today, options)
   const starts = [...new Set([...sorted.filter((date) => date >= lookback), current.start])].sort()
   return starts.map((start) => paycheckPeriodFromStart(start, sorted))
 }
@@ -111,14 +181,32 @@ export function periodForKey(
   key: string,
   salaryDates: string[],
   today: string = todayISO(),
+  options?: PayCycleOptions,
 ): PaycheckPeriod {
+  const mode = options?.mode ?? 'auto'
   if (/^\d{4}-\d{2}-\d{2}$/.test(key)) {
-    return paycheckPeriodFromStart(key, salaryDates)
+    return paycheckPeriodFromStart(key, mode === 'fixed_day' ? [] : salaryDates)
   }
   if (/^\d{4}-\d{2}$/.test(key)) {
     return { ...monthRange(key), isFallback: true }
   }
-  return currentPaycheckPeriod(salaryDates, today)
+  return currentPaycheckPeriod(salaryDates, today, options)
+}
+
+export function dueDateInPeriod(period: PaycheckPeriod, dayOfMonth: number): string {
+  const startDate = new Date(`${period.start}T00:00:00`)
+  const endDate = new Date(`${period.end}T00:00:00`)
+  const candidates = [
+    { y: startDate.getFullYear(), m: startDate.getMonth() },
+    { y: endDate.getFullYear(), m: endDate.getMonth() },
+  ]
+  for (const { y, m } of candidates) {
+    const lastDay = new Date(y, m + 1, 0).getDate()
+    const clamped = Math.min(Math.max(1, Math.trunc(dayOfMonth)), lastDay)
+    const iso = isoDate(new Date(y, m, clamped))
+    if (iso >= period.start && iso <= period.end) return iso
+  }
+  return period.start
 }
 
 export function shortPeriodLabel(period: PaycheckPeriod): string {

@@ -1,4 +1,4 @@
-import { Suspense } from 'react'
+import { lazy, Suspense, useState } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
 import {
   ArrowLeftRight,
@@ -8,6 +8,7 @@ import {
   LogOut,
   Moon,
   PiggyBank,
+  Plus,
   Settings as SettingsIcon,
   Sun,
   Target,
@@ -22,6 +23,10 @@ import { useAuth } from '../../context/AuthContext'
 import { useTheme } from '../../context/ThemeContext'
 import { useProfile } from '../../hooks/useProfile'
 
+const TransactionForm = lazy(() =>
+  import('../transactions/TransactionForm').then((m) => ({ default: m.TransactionForm })),
+)
+
 interface NavItem {
   to: string
   label: string
@@ -29,12 +34,18 @@ interface NavItem {
   end?: boolean
 }
 
-const NAV_ITEMS: NavItem[] = [
+const DESKTOP_NAV_ITEMS: NavItem[] = [
   { to: '/', label: 'Dashboard', icon: LayoutDashboard, end: true },
   { to: '/transactions', label: 'Transactions', icon: ArrowLeftRight },
   { to: '/accounts', label: 'Accounts', icon: Wallet },
   { to: '/budgets', label: 'Budgets', icon: Target },
   { to: '/savings', label: 'Savings', icon: PiggyBank },
+  { to: '/reports', label: 'Reports', icon: BarChart3 },
+  { to: '/settings', label: 'Settings', icon: SettingsIcon },
+]
+
+const MOBILE_HEADER_ITEMS: NavItem[] = [
+  { to: '/accounts', label: 'Accounts', icon: Wallet },
   { to: '/reports', label: 'Reports', icon: BarChart3 },
   { to: '/settings', label: 'Settings', icon: SettingsIcon },
 ]
@@ -67,9 +78,41 @@ function ThemeToggle() {
       onClick={toggleTheme}
       className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl border border-transparent text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-700 dark:text-slate-400 dark:hover:bg-white/10 dark:hover:text-slate-200"
       aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+      title={theme === 'dark' ? 'Light mode' : 'Dark mode'}
     >
       {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
     </button>
+  )
+}
+
+function MobileBottomLink({ item }: { item: NavItem }) {
+  return (
+    <NavLink
+      to={item.to}
+      end={item.end}
+      className={({ isActive }) =>
+        cn(
+          'flex flex-col items-center gap-1 py-2 text-[10px] font-medium transition-colors',
+          isActive
+            ? 'text-blue-600 dark:text-blue-400'
+            : 'text-slate-400 hover:text-slate-600 dark:text-slate-500 dark:hover:text-slate-300',
+        )
+      }
+    >
+      {({ isActive }) => (
+        <>
+          <span
+            className={cn(
+              'flex h-7 w-11 items-center justify-center rounded-full transition-colors',
+              isActive && 'bg-blue-50 dark:bg-blue-500/15',
+            )}
+          >
+            <item.icon className="h-5 w-5" />
+          </span>
+          <span className="truncate">{item.label}</span>
+        </>
+      )}
+    </NavLink>
   )
 }
 
@@ -77,6 +120,7 @@ export function AppLayout() {
   const { signOut, user } = useAuth()
   const { data: profile } = useProfile()
   const location = useLocation()
+  const [quickAddOpen, setQuickAddOpen] = useState(false)
 
   const label = profile?.display_name || user?.email || 'Account'
   const initials =
@@ -95,7 +139,7 @@ export function AppLayout() {
         </div>
 
         <nav className="mt-8 flex flex-1 flex-col gap-1">
-          {NAV_ITEMS.map((item) => (
+          {DESKTOP_NAV_ITEMS.map((item) => (
             <NavLink
               key={item.to}
               to={item.to}
@@ -150,15 +194,27 @@ export function AppLayout() {
             {format(new Date(), 'EEEE, d MMMM')}
           </div>
           <div className="flex items-center gap-1">
+            <div className="flex items-center gap-0.5 lg:hidden">
+              {MOBILE_HEADER_ITEMS.map((item) => (
+                <NavLink
+                  key={item.to}
+                  to={item.to}
+                  aria-label={item.label}
+                  title={item.label}
+                  className={({ isActive }) =>
+                    cn(
+                      'flex h-9 w-9 items-center justify-center rounded-xl transition-colors',
+                      isActive
+                        ? 'bg-blue-50 text-blue-600 dark:bg-blue-500/15 dark:text-blue-400'
+                        : 'text-slate-500 hover:bg-slate-100 hover:text-slate-700 dark:text-slate-400 dark:hover:bg-white/10 dark:hover:text-slate-200',
+                    )
+                  }
+                >
+                  <item.icon className="h-4 w-4" />
+                </NavLink>
+              ))}
+            </div>
             <ThemeToggle />
-            <button
-              type="button"
-              onClick={() => signOut()}
-              className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl border border-transparent text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-700 dark:text-slate-400 dark:hover:bg-white/10 dark:hover:text-slate-200 lg:hidden"
-              aria-label="Sign out"
-            >
-              <LogOut className="h-4 w-4" />
-            </button>
           </div>
         </header>
 
@@ -177,37 +233,29 @@ export function AppLayout() {
         </main>
       </div>
 
-      <nav className="fixed inset-x-0 bottom-0 z-30 flex items-stretch border-t border-slate-200/70 bg-white/95 pb-[env(safe-area-inset-bottom)] dark:border-white/10 dark:bg-[#070b14]/95 lg:hidden">
-        {NAV_ITEMS.map((item) => (
-          <NavLink
-            key={item.to}
-            to={item.to}
-            end={item.end}
-            className={({ isActive }) =>
-              cn(
-                'flex flex-1 flex-col items-center gap-1 py-2 text-[10px] font-medium transition-colors',
-                isActive
-                  ? 'text-blue-600 dark:text-blue-400'
-                  : 'text-slate-400 hover:text-slate-600 dark:text-slate-500 dark:hover:text-slate-300',
-              )
-            }
+      <nav className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 items-center border-t border-slate-200/70 bg-white/95 pb-[env(safe-area-inset-bottom)] dark:border-white/10 dark:bg-[#070b14]/95 lg:hidden">
+        <MobileBottomLink item={DESKTOP_NAV_ITEMS[0]} />
+        <MobileBottomLink item={DESKTOP_NAV_ITEMS[1]} />
+        <div className="flex items-center justify-center py-1">
+          <button
+            type="button"
+            onClick={() => setQuickAddOpen(true)}
+            aria-label="Add transaction"
+            title="Add transaction"
+            className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-2xl bg-gradient-to-br from-blue-500 to-blue-600 text-white shadow-lg shadow-blue-600/30 transition-transform active:scale-95"
           >
-            {({ isActive }) => (
-              <>
-                <span
-                  className={cn(
-                    'flex h-7 w-12 items-center justify-center rounded-full transition-all duration-200',
-                    isActive && 'bg-blue-50 dark:bg-blue-500/15',
-                  )}
-                >
-                  <item.icon className="h-5 w-5" />
-                </span>
-                <span className="truncate">{item.label}</span>
-              </>
-            )}
-          </NavLink>
-        ))}
+            <Plus className="h-5 w-5" />
+          </button>
+        </div>
+        <MobileBottomLink item={DESKTOP_NAV_ITEMS[3]} />
+        <MobileBottomLink item={DESKTOP_NAV_ITEMS[4]} />
       </nav>
+
+      {quickAddOpen && (
+        <Suspense fallback={null}>
+          <TransactionForm open={quickAddOpen} onClose={() => setQuickAddOpen(false)} />
+        </Suspense>
+      )}
     </div>
   )
 }

@@ -3,15 +3,17 @@ import { Check, LogOut, Moon, Pencil, Plus, Sun, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '../components/ui/Button'
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/Card'
+import { ConfirmDialog } from '../components/ui/ConfirmDialog'
 import { Input } from '../components/ui/Input'
 import { Label } from '../components/ui/Label'
 import { PageHeader } from '../components/ui/PageHeader'
+import { Select } from '../components/ui/Select'
 import { useAuth } from '../context/AuthContext'
 import { useTheme } from '../context/ThemeContext'
 import { useCategories, useDeleteCategory } from '../hooks/useCategories'
 import { useProfile, useUpdateProfile } from '../hooks/useProfile'
 import { cn } from '../lib/cn'
-import type { Category } from '../lib/types'
+import type { Category, CycleMode } from '../lib/types'
 
 const CategoryForm = lazy(() =>
   import('../components/categories/CategoryForm').then((m) => ({ default: m.CategoryForm })),
@@ -85,6 +87,8 @@ function CategoryList({
   )
 }
 
+const PAYDAY_DAYS = Array.from({ length: 28 }, (_, index) => index + 1)
+
 export function Settings() {
   const { user, signOut } = useAuth()
   const { theme, toggleTheme } = useTheme()
@@ -94,13 +98,19 @@ export function Settings() {
   const deleteCategory = useDeleteCategory()
 
   const [displayName, setDisplayName] = useState('')
+  const [cycleMode, setCycleMode] = useState<CycleMode>('auto')
+  const [payday, setPayday] = useState('')
   const [categoryOpen, setCategoryOpen] = useState(false)
   const [editingCategory, setEditingCategory] = useState<Category | null>(null)
+  const [deletingCategory, setDeletingCategory] = useState<Category | null>(null)
   const [defaultType, setDefaultType] = useState<'income' | 'expense'>('expense')
 
   useEffect(() => {
     if (profile?.display_name) setDisplayName(profile.display_name)
-  }, [profile?.display_name])
+    if (profile?.cycle_mode) setCycleMode(profile.cycle_mode)
+    if (profile?.payday) setPayday(String(profile.payday))
+    else if (profile) setPayday('')
+  }, [profile])
 
   const incomeCategories = categories.filter((category) => category.type === 'income')
   const expenseCategories = categories.filter((category) => category.type === 'expense')
@@ -124,17 +134,46 @@ export function Settings() {
     )
   }
 
+  const handleSaveCycle = () => {
+    const parsedPayday =
+      cycleMode === 'calendar'
+        ? null
+        : payday
+          ? Number(payday)
+          : cycleMode === 'fixed_day'
+            ? 25
+            : null
+
+    if (cycleMode === 'fixed_day' && !payday) {
+      setPayday('25')
+    }
+
+    updateProfile.mutate(
+      {
+        display_name: displayName.trim() || profile?.display_name || '',
+        cycle_mode: cycleMode,
+        payday: parsedPayday,
+      },
+      {
+        onSuccess: () => toast.success('Pay cycle updated'),
+        onError: (error) => toast.error(error.message),
+      },
+    )
+  }
+
   const openCategory = (category: Category | null, type: 'income' | 'expense') => {
     setEditingCategory(category)
     setDefaultType(type)
     setCategoryOpen(true)
   }
 
-  const handleDeleteCategory = (category: Category) => {
-    if (!window.confirm(`Delete category "${category.name}"? Transactions will keep their amounts.`))
-      return
-    deleteCategory.mutate(category.id, {
-      onSuccess: () => toast.success('Category deleted'),
+  const confirmDeleteCategory = () => {
+    if (!deletingCategory) return
+    deleteCategory.mutate(deletingCategory.id, {
+      onSuccess: () => {
+        toast.success('Category deleted')
+        setDeletingCategory(null)
+      },
       onError: (error) => toast.error(error.message),
     })
   }
@@ -145,7 +184,10 @@ export function Settings() {
 
   return (
     <div>
-      <PageHeader title="Settings" description="Manage your profile, categories and appearance." />
+      <PageHeader
+        title="Settings"
+        description="Manage your profile, pay cycle, categories and appearance."
+      />
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Card>
@@ -235,6 +277,60 @@ export function Settings() {
 
         <Card className="lg:col-span-2">
           <CardHeader>
+            <CardTitle>Pay cycle</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <Label htmlFor="cycle-mode">Period detection</Label>
+                <Select
+                  id="cycle-mode"
+                  value={cycleMode}
+                  onChange={(event) => {
+                    const next = event.target.value as CycleMode
+                    setCycleMode(next)
+                    if (next === 'fixed_day' && !payday) setPayday('25')
+                  }}
+                >
+                  <option value="auto">Auto (from Salary income)</option>
+                  <option value="fixed_day">Fixed payday each month</option>
+                  <option value="calendar">Calendar month (1st – end)</option>
+                </Select>
+              </div>
+
+              {cycleMode !== 'calendar' && (
+                <div className="space-y-1.5">
+                  <Label htmlFor="cycle-payday">
+                    {cycleMode === 'auto' ? 'Fallback payday (if no salary logged)' : 'Payday'}
+                  </Label>
+                  <Select
+                    id="cycle-payday"
+                    value={payday}
+                    onChange={(event) => setPayday(event.target.value)}
+                  >
+                    {cycleMode === 'auto' && <option value="">Calendar month (default)</option>}
+                    {PAYDAY_DAYS.map((day) => (
+                      <option key={day} value={day}>
+                        Day {day} of each month
+                      </option>
+                    ))}
+                  </Select>
+                </div>
+              )}
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Used across Dashboard, Transactions, Budgets, and Reports.
+              </p>
+              <Button onClick={handleSaveCycle} disabled={updateProfile.isPending}>
+                {updateProfile.isPending ? 'Saving…' : 'Save pay cycle'}
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card className="lg:col-span-2">
+          <CardHeader>
             <CardTitle>Categories</CardTitle>
           </CardHeader>
           <CardContent className="grid gap-6 sm:grid-cols-2">
@@ -242,14 +338,14 @@ export function Settings() {
               title="Income"
               categories={incomeCategories}
               onEdit={(category) => openCategory(category, 'income')}
-              onDelete={handleDeleteCategory}
+              onDelete={setDeletingCategory}
               onAdd={() => openCategory(null, 'income')}
             />
             <CategoryList
               title="Expense"
               categories={expenseCategories}
               onEdit={(category) => openCategory(category, 'expense')}
-              onDelete={handleDeleteCategory}
+              onDelete={setDeletingCategory}
               onAdd={() => openCategory(null, 'expense')}
             />
           </CardContent>
@@ -266,6 +362,15 @@ export function Settings() {
           />
         </Suspense>
       )}
+
+      <ConfirmDialog
+        open={Boolean(deletingCategory)}
+        onClose={() => setDeletingCategory(null)}
+        onConfirm={confirmDeleteCategory}
+        loading={deleteCategory.isPending}
+        title={deletingCategory ? `Delete "${deletingCategory.name}"?` : 'Delete category?'}
+        description="Existing transactions will keep their amounts without a category."
+      />
     </div>
   )
 }
