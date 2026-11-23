@@ -53,6 +53,22 @@ const DashboardCharts = lazy(() =>
 
 const HIDDEN_AMOUNT = '••••••'
 const BALANCE_VISIBILITY_KEY = 'fin-dashboard-show-balances'
+const DAILY_EXCLUDED_CATEGORIES_KEY = 'fin-dashboard-daily-excluded-categories'
+const BILLS_CATEGORY_PATTERN = /bill|utilit/i
+
+function readSavedExcludedCategories(): string[] | null {
+  try {
+    const raw = localStorage.getItem(DAILY_EXCLUDED_CATEGORIES_KEY)
+    if (!raw) return null
+    const parsed: unknown = JSON.parse(raw)
+    if (Array.isArray(parsed) && parsed.every((item) => typeof item === 'string')) {
+      return parsed
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return null
+}
 
 function ChartsSkeleton() {
   return (
@@ -89,6 +105,7 @@ export function Dashboard() {
   const [showBalances, setShowBalances] = useState(
     () => localStorage.getItem(BALANCE_VISIBILITY_KEY) !== 'false',
   )
+  const [savedExcluded, setSavedExcluded] = useState<string[] | null>(readSavedExcludedCategories)
 
   useEffect(() => {
     localStorage.setItem(BALANCE_VISIBILITY_KEY, String(showBalances))
@@ -175,7 +192,55 @@ export function Dashboard() {
     return { income: incomeTotal, expense: expenseTotal }
   }, [currentPeriod])
 
-  const dailyAverage = expense / elapsedDays
+  const expenseCategories = useMemo(
+    () => categories.filter((category) => category.type === 'expense'),
+    [categories],
+  )
+  const defaultBillIds = useMemo(
+    () =>
+      expenseCategories
+        .filter((category) => BILLS_CATEGORY_PATTERN.test(category.name))
+        .map((category) => category.id),
+    [expenseCategories],
+  )
+  const excludedCategoryIds = useMemo(() => {
+    const raw = savedExcluded ?? defaultBillIds
+    const validIds = new Set(expenseCategories.map((category) => category.id))
+    return raw.filter((id) => validIds.has(id))
+  }, [savedExcluded, defaultBillIds, expenseCategories])
+  const excludedCategorySet = useMemo(
+    () => new Set(excludedCategoryIds),
+    [excludedCategoryIds],
+  )
+
+  const updateExcludedCategories = useCallback((next: string[]) => {
+    setSavedExcluded(next)
+    try {
+      localStorage.setItem(DAILY_EXCLUDED_CATEGORIES_KEY, JSON.stringify(next))
+    } catch {
+      // ignore storage errors
+    }
+  }, [])
+
+  const toggleDailyCategory = useCallback(
+    (id: string) => {
+      const next = excludedCategorySet.has(id)
+        ? excludedCategoryIds.filter((item) => item !== id)
+        : [...excludedCategoryIds, id]
+      updateExcludedCategories(next)
+    },
+    [excludedCategoryIds, excludedCategorySet, updateExcludedCategories],
+  )
+
+  const showAllDailyCategories = useCallback(
+    () => updateExcludedCategories([]),
+    [updateExcludedCategories],
+  )
+
+  const excludeBillsDailyCategories = useCallback(
+    () => updateExcludedCategories(defaultBillIds),
+    [defaultBillIds, updateExcludedCategories],
+  )
 
   const spendingSlices = useMemo(() => {
     const map = new Map<string, DailyCategorySlice>()
@@ -199,6 +264,7 @@ export function Dashboard() {
     const byDate = new Map<string, Map<string, DailyCategorySlice>>()
     for (const transaction of currentPeriod) {
       if (transaction.type !== 'expense') continue
+      if (transaction.category_id && excludedCategorySet.has(transaction.category_id)) continue
       const dayCategories = byDate.get(transaction.date) ?? new Map<string, DailyCategorySlice>()
       const key = transaction.category?.id ?? 'uncategorized'
       const entry =
@@ -223,8 +289,13 @@ export function Dashboard() {
         categories: dayCategories,
       }
     })
-  }, [currentPeriod, period.start, cutoff])
+  }, [currentPeriod, excludedCategorySet, period.start, cutoff])
 
+  const dailySpendingTotal = useMemo(
+    () => dailySpending.reduce((sum, row) => sum + row.Expense, 0),
+    [dailySpending],
+  )
+  const dailyAverage = dailySpendingTotal / elapsedDays
   const hasCashflow = dailySpending.some((row) => row.Expense > 0)
   const isChartLoading = periodsLoading || (needsOlderPeriod ? isOlderLoading : isInitialLoading)
 
@@ -407,7 +478,7 @@ export function Dashboard() {
           label="Daily avg spent"
           value={money(dailyAverage)}
           compactValue={compactMoney(dailyAverage)}
-          hint={`${elapsedDays} day${elapsedDays === 1 ? '' : 's'} so far`}
+          hint={`${elapsedDays} day${elapsedDays === 1 ? '' : 's'}${excludedCategoryIds.length > 0 ? ` · excl. ${excludedCategoryIds.length}` : ' so far'}`}
           icon={<CalendarDays className="h-4 w-4" />}
         />
         <StatCard
@@ -431,6 +502,12 @@ export function Dashboard() {
           isDark={isDark}
           money={money}
           compactMoney={compactMoney}
+          expenseCategories={expenseCategories}
+          excludedCategoryIds={excludedCategoryIds}
+          onToggleCategory={toggleDailyCategory}
+          onShowAllCategories={showAllDailyCategories}
+          onExcludeBills={excludeBillsDailyCategories}
+          hasBillCategory={defaultBillIds.length > 0}
         />
       </Suspense>
 
