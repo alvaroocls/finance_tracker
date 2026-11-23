@@ -15,6 +15,7 @@ export interface AccountInput {
 export function useAccounts() {
   return useQuery({
     queryKey: ['accounts'],
+    staleTime: 5 * 60_000,
     queryFn: async () => {
       const { data, error } = await supabase
         .from('accounts')
@@ -69,6 +70,7 @@ export function useDeleteAccount() {
       queryClient.invalidateQueries({ queryKey: ['accounts'] })
       queryClient.invalidateQueries({ queryKey: ['account_balances'] })
       queryClient.invalidateQueries({ queryKey: ['transactions'] })
+      queryClient.invalidateQueries({ queryKey: ['salary_dates'] })
     },
   })
 }

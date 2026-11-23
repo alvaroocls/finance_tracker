@@ -31,7 +31,7 @@ export function Reports() {
   const { theme } = useTheme()
   const [rangeCount, setRangeCount] = useState(6)
   const [selectedFocus, setSelectedFocus] = useState('')
-  const { periods, currentKey, resolve } = usePaycheckPeriods()
+  const { periods, currentKey, resolve, isReady: periodsReady } = usePaycheckPeriods()
 
   const isDark = theme === 'dark'
   const gridColor = isDark ? 'rgba(148, 163, 184, 0.14)' : 'rgba(100, 116, 139, 0.14)'
@@ -60,10 +60,14 @@ export function Reports() {
   const rangeStart = visible[0]?.start ?? fallbackPeriod.start
   const rangeEnd = visible[visible.length - 1]?.end ?? fallbackPeriod.end
 
-  const { data: transactions = [], isLoading } = useTransactions({
-    from: rangeStart,
-    to: rangeEnd,
-  })
+  const { data: transactions = [], isLoading: transactionsLoading } = useTransactions(
+    {
+      from: rangeStart,
+      to: rangeEnd,
+    },
+    { enabled: periodsReady, keepPrevious: true },
+  )
+  const isLoading = !periodsReady || transactionsLoading
 
   const periodRows = useMemo(
     () =>

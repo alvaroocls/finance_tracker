@@ -1,3 +1,4 @@
+import { Suspense } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
 import {
   ArrowLeftRight,
@@ -15,6 +16,7 @@ import {
 import type { LucideIcon } from 'lucide-react'
 import { format } from 'date-fns'
 import { BrandMark } from '../BrandMark'
+import { Spinner } from '../ui/Spinner'
 import { cn } from '../../lib/cn'
 import { useAuth } from '../../context/AuthContext'
 import { useTheme } from '../../context/ThemeContext'
@@ -87,7 +89,7 @@ export function AppLayout() {
 
   return (
     <div className="min-h-screen">
-      <aside className="fixed inset-y-0 left-0 hidden w-64 flex-col border-r border-slate-200/70 bg-white/70 px-3 py-5 backdrop-blur-xl dark:border-white/10 dark:bg-slate-950/40 lg:flex">
+      <aside className="fixed inset-y-0 left-0 hidden w-64 flex-col border-r border-slate-200/70 bg-white/70 px-3 py-5 backdrop-blur-md dark:border-white/10 dark:bg-slate-950/40 lg:flex">
         <div className="px-2">
           <Brand />
         </div>
@@ -139,7 +141,7 @@ export function AppLayout() {
       </aside>
 
       <div className="lg:pl-64">
-        <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-3 border-b border-slate-200/70 bg-white/70 px-4 backdrop-blur-xl dark:border-white/10 dark:bg-[#070b14]/70 sm:px-6">
+        <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-3 border-b border-slate-200/70 bg-white/95 px-4 dark:border-white/10 dark:bg-[#070b14]/95 sm:px-6 lg:bg-white/80 lg:backdrop-blur-md lg:dark:bg-[#070b14]/80">
           <div className="lg:hidden">
             <Brand compact />
           </div>
@@ -162,12 +164,20 @@ export function AppLayout() {
 
         <main className="mx-auto w-full max-w-7xl px-4 pb-24 pt-6 sm:px-6 lg:px-8 lg:pb-12 lg:pt-8">
           <div key={location.pathname} className="animate-rise">
-            <Outlet />
+            <Suspense
+              fallback={
+                <div className="flex justify-center py-16">
+                  <Spinner className="h-6 w-6" />
+                </div>
+              }
+            >
+              <Outlet />
+            </Suspense>
           </div>
         </main>
       </div>
 
-      <nav className="fixed inset-x-0 bottom-0 z-30 flex items-stretch border-t border-slate-200/70 bg-white/90 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl dark:border-white/10 dark:bg-[#070b14]/90 lg:hidden">
+      <nav className="fixed inset-x-0 bottom-0 z-30 flex items-stretch border-t border-slate-200/70 bg-white/95 pb-[env(safe-area-inset-bottom)] dark:border-white/10 dark:bg-[#070b14]/95 lg:hidden">
         {NAV_ITEMS.map((item) => (
           <NavLink
             key={item.to}

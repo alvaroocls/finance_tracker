@@ -1,10 +1,10 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '../lib/supabase'
 import { requireUserId } from '../lib/auth'
 import type { TransactionType, TransactionWithRelations } from '../lib/types'
 
 const TRANSACTION_SELECT =
-  '*, account:accounts!transactions_account_id_fkey(*), category:categories(*), transfer_account:accounts!transactions_transfer_account_id_fkey(*)'
+  'id, account_id, category_id, type, amount, date, note, transfer_account_id, account:accounts!transactions_account_id_fkey(id, name), category:categories(id, name, color), transfer_account:accounts!transactions_transfer_account_id_fkey(id, name)'
 
 export interface TransactionFilters {
   from?: string
@@ -14,6 +14,11 @@ export interface TransactionFilters {
   type?: TransactionType
   search?: string
   limit?: number
+}
+
+export interface UseTransactionsOptions {
+  enabled?: boolean
+  keepPrevious?: boolean
 }
 
 export interface TransactionInput {
@@ -27,9 +32,14 @@ export interface TransactionInput {
   note: string | null
 }
 
-export function useTransactions(filters: TransactionFilters = {}) {
+export function useTransactions(
+  filters: TransactionFilters = {},
+  options: UseTransactionsOptions = {},
+) {
   return useQuery({
     queryKey: ['transactions', filters],
+    enabled: options.enabled ?? true,
+    placeholderData: options.keepPrevious ? keepPreviousData : undefined,
     queryFn: async () => {
       let builder = supabase.from('transactions').select(TRANSACTION_SELECT)
 
@@ -45,7 +55,7 @@ export function useTransactions(filters: TransactionFilters = {}) {
         .order('created_at', { ascending: false })
 
       if (error) throw error
-      const rows = (data ?? []) as TransactionWithRelations[]
+      const rows = (data ?? []) as unknown as TransactionWithRelations[]
 
       if (!filters.search) return rows
       const query = filters.search.toLowerCase()
@@ -90,6 +100,7 @@ export function useSaveTransaction() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['transactions'] })
       queryClient.invalidateQueries({ queryKey: ['account_balances'] })
+      queryClient.invalidateQueries({ queryKey: ['salary_dates'] })
     },
   })
 }
@@ -104,6 +115,7 @@ export function useDeleteTransaction() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['transactions'] })
       queryClient.invalidateQueries({ queryKey: ['account_balances'] })
+      queryClient.invalidateQueries({ queryKey: ['salary_dates'] })
     },
   })
 }

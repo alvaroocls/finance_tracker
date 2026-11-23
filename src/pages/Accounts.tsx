@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { lazy, Suspense, useState } from 'react'
 import {
   Banknote,
   CreditCard,
@@ -16,10 +16,13 @@ import { Card } from '../components/ui/Card'
 import { EmptyState } from '../components/ui/EmptyState'
 import { PageHeader } from '../components/ui/PageHeader'
 import { Spinner } from '../components/ui/Spinner'
-import { AccountForm } from '../components/accounts/AccountForm'
 import { useAccounts, useAccountBalances, useDeleteAccount } from '../hooks/useAccounts'
 import { formatIDR } from '../lib/money'
 import { ACCOUNT_TYPE_LABELS, type Account, type AccountType } from '../lib/types'
+
+const AccountForm = lazy(() =>
+  import('../components/accounts/AccountForm').then((m) => ({ default: m.AccountForm })),
+)
 
 const ACCOUNT_ICONS: Record<AccountType, LucideIcon> = {
   cash: Banknote,
@@ -165,7 +168,11 @@ export function Accounts() {
         </div>
       )}
 
-      <AccountForm open={formOpen} onClose={() => setFormOpen(false)} account={editing} />
+      {formOpen && (
+        <Suspense fallback={null}>
+          <AccountForm open={formOpen} onClose={() => setFormOpen(false)} account={editing} />
+        </Suspense>
+      )}
     </div>
   )
 }

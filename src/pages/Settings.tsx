@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { Check, LogOut, Moon, Pencil, Plus, Sun, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '../components/ui/Button'
@@ -6,13 +6,16 @@ import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/Card'
 import { Input } from '../components/ui/Input'
 import { Label } from '../components/ui/Label'
 import { PageHeader } from '../components/ui/PageHeader'
-import { CategoryForm } from '../components/categories/CategoryForm'
 import { useAuth } from '../context/AuthContext'
 import { useTheme } from '../context/ThemeContext'
 import { useCategories, useDeleteCategory } from '../hooks/useCategories'
 import { useProfile, useUpdateProfile } from '../hooks/useProfile'
 import { cn } from '../lib/cn'
 import type { Category } from '../lib/types'
+
+const CategoryForm = lazy(() =>
+  import('../components/categories/CategoryForm').then((m) => ({ default: m.CategoryForm })),
+)
 
 function CategoryList({
   title,
@@ -253,12 +256,16 @@ export function Settings() {
         </Card>
       </div>
 
-      <CategoryForm
-        open={categoryOpen}
-        onClose={() => setCategoryOpen(false)}
-        category={editingCategory}
-        defaultType={defaultType}
-      />
+      {categoryOpen && (
+        <Suspense fallback={null}>
+          <CategoryForm
+            open={categoryOpen}
+            onClose={() => setCategoryOpen(false)}
+            category={editingCategory}
+            defaultType={defaultType}
+          />
+        </Suspense>
+      )}
     </div>
   )
 }

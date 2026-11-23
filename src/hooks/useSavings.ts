@@ -24,6 +24,7 @@ export interface SavingsContributionInput {
 export function useSavingsGoals() {
   return useQuery({
     queryKey: ['savings_goals'],
+    staleTime: 5 * 60_000,
     queryFn: async () => {
       const { data, error } = await supabase
         .from('savings_goals')

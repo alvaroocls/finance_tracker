@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, CalendarDays, Filter, Plus, Search } from 'lucide-react'
 import { toast } from 'sonner'
@@ -11,7 +11,6 @@ import { PeriodPicker } from '../components/ui/PeriodPicker'
 import { Select } from '../components/ui/Select'
 import { Spinner } from '../components/ui/Spinner'
 import { StatCard } from '../components/ui/StatCard'
-import { TransactionForm } from '../components/transactions/TransactionForm'
 import { TransactionItem } from '../components/transactions/TransactionItem'
 import { useAccounts } from '../hooks/useAccounts'
 import { useCategories } from '../hooks/useCategories'
@@ -20,6 +19,12 @@ import { usePaycheckPeriods } from '../hooks/usePaycheckPeriods'
 import { periodDaysElapsed, periodLabel, todayISO } from '../lib/dates'
 import { formatCompact, formatIDR } from '../lib/money'
 import type { TransactionType, TransactionWithRelations } from '../lib/types'
+
+const TransactionForm = lazy(() =>
+  import('../components/transactions/TransactionForm').then((m) => ({
+    default: m.TransactionForm,
+  })),
+)
 
 export function Transactions() {
   const [searchParams, setSearchParams] = useSearchParams()
@@ -34,19 +39,40 @@ export function Transactions() {
   const { data: accounts = [] } = useAccounts()
   const { data: categories = [] } = useCategories()
   const deleteTransaction = useDeleteTransaction()
-  const { periods, currentKey, resolve } = usePaycheckPeriods()
+  const { periods, currentKey, resolve, isReady: periodsReady } = usePaycheckPeriods()
 
   const periodKeyValue = selectedPeriod || currentKey
   const period = resolve(periodKeyValue)
   const { start, end } = period
-  const { data: transactions = [], isLoading } = useTransactions({
-    from: start,
-    to: end,
-    type: type === 'all' ? undefined : type,
-    accountId: accountId === 'all' ? undefined : accountId,
-    categoryId: categoryId === 'all' ? undefined : categoryId,
-    search: search.trim() || undefined,
-  })
+  const { data: rawTransactions = [], isLoading: transactionsLoading } = useTransactions(
+    {
+      from: start,
+      to: end,
+      type: type === 'all' ? undefined : type,
+      accountId: accountId === 'all' ? undefined : accountId,
+      categoryId: categoryId === 'all' ? undefined : categoryId,
+    },
+    { enabled: periodsReady, keepPrevious: true },
+  )
+
+  const transactions = useMemo(() => {
+    const query = search.trim().toLowerCase()
+    if (!query) return rawTransactions
+    return rawTransactions.filter((row) => {
+      const haystack = [
+        row.note ?? '',
+        row.category?.name ?? '',
+        row.account?.name ?? '',
+        row.transfer_account?.name ?? '',
+        String(row.amount),
+      ]
+        .join(' ')
+        .toLowerCase()
+      return haystack.includes(query)
+    })
+  }, [rawTransactions, search])
+
+  const isLoading = !periodsReady || transactionsLoading
 
   useEffect(() => {
     if (searchParams.get('new') !== '1') return
@@ -226,11 +252,15 @@ export function Transactions() {
         )}
       </Card>
 
-      <TransactionForm
-        open={formOpen}
-        onClose={() => setFormOpen(false)}
-        transaction={editing}
-      />
+      {formOpen && (
+        <Suspense fallback={null}>
+          <TransactionForm
+            open={formOpen}
+            onClose={() => setFormOpen(false)}
+            transaction={editing}
+          />
+        </Suspense>
+      )}
     </div>
   )
 }

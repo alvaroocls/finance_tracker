@@ -1,20 +1,18 @@
-import { useEffect, useMemo, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { addMonths, format, subMonths } from 'date-fns'
+import { format, subMonths } from 'date-fns'
 import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  Cell,
-  Pie,
-  PieChart,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-  type TooltipPayload,
-} from 'recharts'
-import { ArrowDownLeft, ArrowRight, ArrowUpRight, CalendarDays, Eye, EyeOff, PiggyBank, Plus, Target, Wallet } from 'lucide-react'
+  ArrowDownLeft,
+  ArrowRight,
+  ArrowUpRight,
+  CalendarDays,
+  Eye,
+  EyeOff,
+  PiggyBank,
+  Plus,
+  Target,
+  Wallet,
+} from 'lucide-react'
 import { Button } from '../components/ui/Button'
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/Card'
 import { EmptyState } from '../components/ui/EmptyState'
@@ -23,18 +21,19 @@ import { Progress } from '../components/ui/Progress'
 import { StatCard } from '../components/ui/StatCard'
 import { Spinner } from '../components/ui/Spinner'
 import { TransactionItem } from '../components/transactions/TransactionItem'
+import type { DailyCategorySlice } from '../components/dashboard/DashboardCharts'
 import { useAccounts, useAccountBalances } from '../hooks/useAccounts'
 import { useBudgets } from '../hooks/useBudgets'
 import { useCategories } from '../hooks/useCategories'
-import { useMoneyLeftToSave } from '../hooks/useMoneyLeftToSave'
+import { calculateMoneyLeftToSave } from '../hooks/useMoneyLeftToSave'
+import { usePaycheckPeriods } from '../hooks/usePaycheckPeriods'
 import { useTransactions } from '../hooks/useTransactions'
 import { useTheme } from '../context/ThemeContext'
 import {
-  currentPaycheckPeriod,
   datesBetween,
   isoDate,
-  looksLikeSalary,
   monthKey,
+  monthRange,
   periodCutoff,
   periodDaysElapsed,
   periodLabel,
@@ -42,55 +41,36 @@ import {
 } from '../lib/dates'
 import { formatCompact, formatIDR } from '../lib/money'
 
+const DashboardCharts = lazy(() =>
+  import('../components/dashboard/DashboardCharts').then((m) => ({ default: m.DashboardCharts })),
+)
+
 const HIDDEN_AMOUNT = '••••••'
 const BALANCE_VISIBILITY_KEY = 'fin-dashboard-show-balances'
 
-type DailyCategorySlice = { name: string; color: string; amount: number }
-type MoneyFormatter = (value: number | string) => string
-
-function DailySpendingTooltip({
-  active,
-  payload,
-  money,
-}: {
-  active?: boolean
-  payload: TooltipPayload
-  money: MoneyFormatter
-}) {
-  if (!active || payload.length === 0) return null
-
-  const point = payload[0]?.payload as
-    | { date?: string; Expense?: number; categories?: DailyCategorySlice[] }
-    | undefined
-  if (!point?.date) return null
-
+function ChartsSkeleton() {
   return (
-    <div className="min-w-[12rem] rounded-xl border border-slate-200/80 bg-white/95 p-3 text-xs shadow-xl dark:border-white/10 dark:bg-slate-900/95">
-      <p className="font-semibold text-slate-900 dark:text-slate-100">
-        {format(new Date(`${point.date}T00:00:00`), 'd MMM yyyy')}
-      </p>
-      <div className="mt-1 flex items-center justify-between gap-4 text-slate-500 dark:text-slate-400">
-        <span>Total</span>
-        <span className="num font-semibold text-slate-900 dark:text-slate-100">
-          {money(point.Expense ?? 0)}
-        </span>
-      </div>
-      <ul className="mt-2 space-y-1.5 border-t border-slate-100 pt-2 dark:border-white/10">
-        {point.categories?.map((category) => (
-          <li key={category.name} className="flex items-center gap-2">
-            <span
-              className="h-2 w-2 shrink-0 rounded-full"
-              style={{ backgroundColor: category.color }}
-            />
-            <span className="min-w-0 flex-1 truncate text-slate-600 dark:text-slate-300">
-              {category.name}
-            </span>
-            <span className="num shrink-0 font-medium text-slate-900 dark:text-slate-100">
-              {money(category.amount)}
-            </span>
-          </li>
-        ))}
-      </ul>
+    <div className="mt-4 grid gap-4 lg:grid-cols-3">
+      <Card className="lg:col-span-2">
+        <CardHeader>
+          <CardTitle>Daily spending</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <div className="flex h-64 items-center justify-center">
+            <Spinner className="h-6 w-6" />
+          </div>
+        </CardContent>
+      </Card>
+      <Card>
+        <CardHeader>
+          <CardTitle>Spending by category</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <div className="flex h-64 items-center justify-center">
+            <Spinner className="h-6 w-6" />
+          </div>
+        </CardContent>
+      </Card>
     </div>
   )
 }
@@ -109,58 +89,69 @@ export function Dashboard() {
     localStorage.setItem(BALANCE_VISIBILITY_KEY, String(showBalances))
   }, [showBalances])
 
-  const money = (value: number | string) =>
-    showBalances ? formatIDR(Number(value)) : HIDDEN_AMOUNT
-  const compactMoney = (value: number | string) =>
-    showBalances ? formatCompact(Number(value)) : HIDDEN_AMOUNT
+  const money = useCallback(
+    (value: number | string) => (showBalances ? formatIDR(Number(value)) : HIDDEN_AMOUNT),
+    [showBalances],
+  )
+  const compactMoney = useCallback(
+    (value: number | string) => (showBalances ? formatCompact(Number(value)) : HIDDEN_AMOUNT),
+    [showBalances],
+  )
 
   const isDark = theme === 'dark'
-  const gridColor = isDark ? 'rgba(148, 163, 184, 0.14)' : 'rgba(100, 116, 139, 0.14)'
-  const axisColor = isDark ? '#94a3b8' : '#64748b'
-  const tooltipStyle = {
-    borderRadius: 14,
-    border: `1px solid ${isDark ? 'rgba(255,255,255,0.1)' : 'rgba(148,163,184,0.2)'}`,
-    background: isDark ? 'rgba(15,23,42,0.96)' : 'rgba(255,255,255,0.98)',
-    boxShadow: '0 16px 40px -16px rgba(15,23,42,0.4)',
-    fontSize: 12,
-    color: isDark ? '#e2e8f0' : '#0f172a',
-  }
 
   const { data: accounts = [] } = useAccounts()
   const { data: balances = [] } = useAccountBalances()
   const { data: budgets = [] } = useBudgets()
   const { data: categories = [] } = useCategories()
-  const moneyLeft = useMoneyLeftToSave()
+  const { currentKey, resolve, isLoading: periodsLoading, isReady: periodsReady } =
+    usePaycheckPeriods()
 
-  const { data: transactions = [], isLoading } = useTransactions({
-    from: isoDate(subMonths(new Date(), 12)),
-    to: isoDate(addMonths(new Date(), 1)),
-  })
-
-  const period = useMemo(() => {
-    const salaryDates = transactions
-      .filter(
-        (transaction) =>
-          transaction.type === 'income' &&
-          looksLikeSalary(transaction.category?.name, transaction.note),
-      )
-      .map((transaction) => transaction.date)
-    return currentPaycheckPeriod(salaryDates, today)
-  }, [transactions, today])
-
+  const period = resolve(currentKey)
   const cutoff = periodCutoff(period, today)
   const elapsedDays = periodDaysElapsed(period, today)
+
+  const monthBounds = useMemo(() => monthRange(month), [month])
+  const twoMonthsAgo = useMemo(() => isoDate(subMonths(new Date(), 2)), [])
+  const initialFrom = twoMonthsAgo < monthBounds.start ? twoMonthsAgo : monthBounds.start
+  const initialTo = today > monthBounds.end ? today : monthBounds.end
+
+  const { data: initialTransactions = [], isLoading: isInitialLoading } = useTransactions({
+    from: initialFrom,
+    to: initialTo,
+  })
+
+  const needsOlderPeriod = periodsReady && period.start < initialFrom
+  const { data: olderPeriodTransactions = [], isLoading: isOlderLoading } = useTransactions(
+    { from: period.start, to: cutoff },
+    { enabled: needsOlderPeriod },
+  )
+
+  const { data: recentFallback = [] } = useTransactions(
+    { limit: 6 },
+    { enabled: !isInitialLoading && initialTransactions.length < 6 },
+  )
 
   const netWorth = balances.reduce((sum, row) => sum + Number(row.balance), 0)
 
   const currentPeriod = useMemo(
-    () => transactions.filter((transaction) => transaction.date >= period.start && transaction.date <= cutoff),
-    [transactions, period.start, cutoff],
+    () =>
+      needsOlderPeriod
+        ? olderPeriodTransactions
+        : initialTransactions.filter(
+            (transaction) => transaction.date >= period.start && transaction.date <= cutoff,
+          ),
+    [needsOlderPeriod, olderPeriodTransactions, initialTransactions, period.start, cutoff],
   )
 
   const currentMonth = useMemo(
-    () => transactions.filter((transaction) => transaction.date.startsWith(month)),
-    [transactions, month],
+    () => initialTransactions.filter((transaction) => transaction.date.startsWith(month)),
+    [initialTransactions, month],
+  )
+
+  const moneyLeft = useMemo(
+    () => calculateMoneyLeftToSave(currentPeriod, budgets, currentKey, period),
+    [currentPeriod, budgets, currentKey, period],
   )
 
   const { income, expense } = useMemo(() => {
@@ -176,7 +167,7 @@ export function Dashboard() {
   const dailyAverage = expense / elapsedDays
 
   const spendingSlices = useMemo(() => {
-    const map = new Map<string, { name: string; color: string; amount: number }>()
+    const map = new Map<string, DailyCategorySlice>()
     for (const transaction of currentPeriod) {
       if (transaction.type !== 'expense') continue
       const key = transaction.category?.id ?? 'uncategorized'
@@ -197,33 +188,34 @@ export function Dashboard() {
     const byDate = new Map<string, Map<string, DailyCategorySlice>>()
     for (const transaction of currentPeriod) {
       if (transaction.type !== 'expense') continue
-      const categories = byDate.get(transaction.date) ?? new Map<string, DailyCategorySlice>()
+      const dayCategories = byDate.get(transaction.date) ?? new Map<string, DailyCategorySlice>()
       const key = transaction.category?.id ?? 'uncategorized'
       const entry =
-        categories.get(key) ??
+        dayCategories.get(key) ??
         {
           name: transaction.category?.name ?? 'Uncategorized',
           color: transaction.category?.color ?? '#94a3b8',
           amount: 0,
         }
       entry.amount += Number(transaction.amount)
-      categories.set(key, entry)
-      byDate.set(transaction.date, categories)
+      dayCategories.set(key, entry)
+      byDate.set(transaction.date, dayCategories)
     }
     return datesBetween(period.start, cutoff).map((date) => {
-      const categories = [...(byDate.get(date)?.values() ?? [])].sort(
+      const dayCategories = [...(byDate.get(date)?.values() ?? [])].sort(
         (a, b) => b.amount - a.amount,
       )
       return {
         date,
         label: format(new Date(`${date}T00:00:00`), 'd'),
-        Expense: categories.reduce((sum, category) => sum + category.amount, 0),
-        categories,
+        Expense: dayCategories.reduce((sum, category) => sum + category.amount, 0),
+        categories: dayCategories,
       }
     })
   }, [currentPeriod, period.start, cutoff])
 
   const hasCashflow = dailySpending.some((row) => row.Expense > 0)
+  const isChartLoading = periodsLoading || (needsOlderPeriod ? isOlderLoading : isInitialLoading)
 
   const spentByCategory = useMemo(() => {
     const map = new Map<string, number>()
@@ -252,7 +244,8 @@ export function Dashboard() {
       .slice(0, 4)
   }, [budgets, month, spentByCategory, categories])
 
-  const recent = transactions.slice(0, 6)
+  const recent =
+    initialTransactions.length >= 6 ? initialTransactions.slice(0, 6) : recentFallback
 
   return (
     <div>
@@ -347,129 +340,19 @@ export function Dashboard() {
         />
       </div>
 
-      <div className="mt-4 grid gap-4 lg:grid-cols-3">
-        <Card className="lg:col-span-2">
-          <div className="flex flex-wrap items-center justify-between gap-2 p-5 pb-0">
-            <div>
-              <CardTitle>Daily spending</CardTitle>
-              <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                {periodLabel(period)}
-              </p>
-            </div>
-            <div className="flex items-center gap-3 text-[11px] font-medium text-slate-500 dark:text-slate-400">
-              <span className="flex items-center gap-1.5">
-                <span className="h-2 w-2 rounded-full bg-rose-500" /> Spent
-              </span>
-            </div>
-          </div>
-          <CardContent>
-            {isLoading ? (
-              <div className="flex h-64 items-center justify-center">
-                <Spinner className="h-6 w-6" />
-              </div>
-            ) : !hasCashflow ? (
-              <div className="flex h-64 items-center justify-center">
-                <p className="text-xs text-slate-400">No spending in this period yet.</p>
-              </div>
-            ) : (
-              <div className="h-64 w-full">
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={dailySpending} barGap={2}>
-                    <CartesianGrid strokeDasharray="3 3" stroke={gridColor} vertical={false} />
-                    <XAxis
-                      dataKey="label"
-                      tickLine={false}
-                      axisLine={false}
-                      fontSize={11}
-                      interval={4}
-                      stroke={axisColor}
-                    />
-                    <YAxis
-                      tickLine={false}
-                      axisLine={false}
-                      fontSize={12}
-                      width={70}
-                      stroke={axisColor}
-                      tickFormatter={(value) => compactMoney(Number(value))}
-                    />
-                    <Tooltip
-                      content={(props) => <DailySpendingTooltip {...props} money={money} />}
-                      cursor={{ fill: isDark ? 'rgba(148,163,184,0.08)' : 'rgba(148,163,184,0.1)' }}
-                    />
-                    <Bar dataKey="Expense" fill="#f43f5e" radius={[4, 4, 0, 0]} maxBarSize={16} isAnimationActive={false} />
-                  </BarChart>
-                </ResponsiveContainer>
-              </div>
-            )}
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle>Spending by category</CardTitle>
-          </CardHeader>
-          <CardContent>
-            {spendingSlices.length === 0 ? (
-              <div className="flex h-64 items-center justify-center">
-                <p className="text-xs text-slate-400">No expenses this period.</p>
-              </div>
-            ) : (
-              <div className="flex h-64 flex-col">
-                <div className="relative h-40 w-full">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <PieChart>
-                      <Pie
-                        data={spendingSlices}
-                        dataKey="amount"
-                        nameKey="name"
-                        innerRadius={48}
-                        outerRadius={70}
-                        paddingAngle={3}
-                        strokeWidth={0}
-                        isAnimationActive={false}
-                      >
-                        {spendingSlices.map((slice) => (
-                          <Cell key={slice.name} fill={slice.color} />
-                        ))}
-                      </Pie>
-                      <Tooltip
-                        formatter={(value) => money(Number(value))}
-                        contentStyle={tooltipStyle}
-                      />
-                    </PieChart>
-                  </ResponsiveContainer>
-                  <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
-                    <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                      Spent
-                    </span>
-                    <span className="num text-sm font-semibold text-slate-900 dark:text-slate-100">
-                      {compactMoney(expense)}
-                    </span>
-                  </div>
-                </div>
-                <ul className="mt-2 min-h-0 flex-1 space-y-1.5 overflow-y-auto">
-                  {spendingSlices.slice(0, 4).map((slice) => (
-                    <li key={slice.name} className="flex items-center justify-between gap-2 text-xs">
-                      <span className="flex min-w-0 items-center gap-1.5">
-                        <span
-                          className="h-2 w-2 shrink-0 rounded-full"
-                          style={{ backgroundColor: slice.color }}
-                        />
-                        <span className="truncate text-slate-600 dark:text-slate-300">
-                          {slice.name}
-                        </span>
-                      </span>
-                      <span className="num shrink-0 font-medium text-slate-900 dark:text-slate-100">
-                        {money(slice.amount)}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
-          </CardContent>
-        </Card>
-      </div>
+      <Suspense fallback={<ChartsSkeleton />}>
+        <DashboardCharts
+          dailySpending={dailySpending}
+          hasCashflow={hasCashflow}
+          spendingSlices={spendingSlices}
+          expense={expense}
+          period={period}
+          isLoading={isChartLoading}
+          isDark={isDark}
+          money={money}
+          compactMoney={compactMoney}
+        />
+      </Suspense>
 
       <div className="mt-4 grid gap-4 lg:grid-cols-2">
         <Card>

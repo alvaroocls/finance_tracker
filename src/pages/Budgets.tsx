@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { lazy, Suspense, useMemo, useState } from 'react'
 import { Pencil, Plus, Target, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Badge } from '../components/ui/Badge'
@@ -9,7 +9,6 @@ import { PageHeader } from '../components/ui/PageHeader'
 import { PeriodPicker } from '../components/ui/PeriodPicker'
 import { Progress } from '../components/ui/Progress'
 import { Spinner } from '../components/ui/Spinner'
-import { BudgetForm } from '../components/budgets/BudgetForm'
 import { useBudgets, useDeleteBudget } from '../hooks/useBudgets'
 import { useCategories } from '../hooks/useCategories'
 import { usePaycheckPeriods } from '../hooks/usePaycheckPeriods'
@@ -17,6 +16,10 @@ import { useTransactions } from '../hooks/useTransactions'
 import { formatIDR } from '../lib/money'
 import { periodLabel } from '../lib/dates'
 import type { Budget } from '../lib/types'
+
+const BudgetForm = lazy(() =>
+  import('../components/budgets/BudgetForm').then((m) => ({ default: m.BudgetForm })),
+)
 
 function toneFor(percent: number, threshold: number) {
   if (percent >= 100) return 'bg-rose-500'
@@ -42,11 +45,14 @@ export function Budgets() {
 
   const { data: budgets = [], isLoading } = useBudgets()
   const { data: categories = [] } = useCategories()
-  const { periods, currentKey, resolve } = usePaycheckPeriods()
+  const { periods, currentKey, resolve, isReady: periodsReady } = usePaycheckPeriods()
   const periodKeyValue = selectedPeriod || currentKey
   const period = resolve(periodKeyValue)
   const { start, end } = period
-  const { data: transactions = [] } = useTransactions({ from: start, to: end, type: 'expense' })
+  const { data: transactions = [] } = useTransactions(
+    { from: start, to: end, type: 'expense' },
+    { enabled: periodsReady, keepPrevious: true },
+  )
   const deleteBudget = useDeleteBudget()
 
   const spentByCategory = useMemo(() => {
@@ -241,14 +247,18 @@ export function Budgets() {
         </div>
       )}
 
-      <BudgetForm
-        open={formOpen}
-        onClose={() => setFormOpen(false)}
-        periodKey={periodKeyValue}
-        periodLabelText={periodLabel(period)}
-        budgets={periodBudgets}
-        budget={editing}
-      />
+      {formOpen && (
+        <Suspense fallback={null}>
+          <BudgetForm
+            open={formOpen}
+            onClose={() => setFormOpen(false)}
+            periodKey={periodKeyValue}
+            periodLabelText={periodLabel(period)}
+            budgets={periodBudgets}
+            budget={editing}
+          />
+        </Suspense>
+      )}
     </div>
   )
 }

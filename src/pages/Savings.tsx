@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { lazy, Suspense, useMemo, useState } from 'react'
 import {
   ArrowDownLeft,
   ArrowUpRight,
@@ -17,8 +17,6 @@ import { PageHeader } from '../components/ui/PageHeader'
 import { Progress } from '../components/ui/Progress'
 import { StatCard } from '../components/ui/StatCard'
 import { Spinner } from '../components/ui/Spinner'
-import { SavingsContributionForm } from '../components/savings/SavingsContributionForm'
-import { SavingsGoalForm } from '../components/savings/SavingsGoalForm'
 import { useAccounts } from '../hooks/useAccounts'
 import { useMoneyLeftToSave } from '../hooks/useMoneyLeftToSave'
 import {
@@ -30,6 +28,17 @@ import {
 import { formatDate } from '../lib/dates'
 import { formatCompact, formatIDR } from '../lib/money'
 import type { SavingsContribution, SavingsGoal } from '../lib/types'
+
+const SavingsContributionForm = lazy(() =>
+  import('../components/savings/SavingsContributionForm').then((m) => ({
+    default: m.SavingsContributionForm,
+  })),
+)
+const SavingsGoalForm = lazy(() =>
+  import('../components/savings/SavingsGoalForm').then((m) => ({
+    default: m.SavingsGoalForm,
+  })),
+)
 
 export function Savings() {
   const [goalFormOpen, setGoalFormOpen] = useState(false)
@@ -308,21 +317,27 @@ export function Savings() {
         </div>
       )}
 
-      <SavingsGoalForm
-        open={goalFormOpen}
-        onClose={() => setGoalFormOpen(false)}
-        goal={editingGoal}
-      />
+      {goalFormOpen && (
+        <Suspense fallback={null}>
+          <SavingsGoalForm
+            open={goalFormOpen}
+            onClose={() => setGoalFormOpen(false)}
+            goal={editingGoal}
+          />
+        </Suspense>
+      )}
       {contributionGoal && (
-        <SavingsContributionForm
-          open={!!contributionGoal}
-          onClose={() => {
-            setContributionGoal(null)
-            setEditingContribution(null)
-          }}
-          goal={contributionGoal}
-          contribution={editingContribution}
-        />
+        <Suspense fallback={null}>
+          <SavingsContributionForm
+            open={!!contributionGoal}
+            onClose={() => {
+              setContributionGoal(null)
+              setEditingContribution(null)
+            }}
+            goal={contributionGoal}
+            contribution={editingContribution}
+          />
+        </Suspense>
       )}
     </div>
   )

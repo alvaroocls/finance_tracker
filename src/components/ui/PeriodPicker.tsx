@@ -19,7 +19,7 @@ export function PeriodPicker({ periods, value, onChange, ariaLabel = 'Pay period
   }
 
   return (
-    <div className="flex items-center gap-1 rounded-xl border border-slate-200/80 bg-white/80 p-1 shadow-xs backdrop-blur dark:border-white/10 dark:bg-white/5">
+    <div className="flex items-center gap-1 rounded-xl border border-slate-200/80 bg-white/95 p-1 shadow-xs dark:border-white/10 dark:bg-white/5">
       <Button
         variant="ghost"
         size="icon"

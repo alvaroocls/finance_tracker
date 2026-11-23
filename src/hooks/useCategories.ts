@@ -13,6 +13,7 @@ export interface CategoryInput {
 export function useCategories() {
   return useQuery({
     queryKey: ['categories'],
+    staleTime: 5 * 60_000,
     queryFn: async () => {
       const { data, error } = await supabase
         .from('categories')
@@ -44,7 +45,10 @@ export function useSaveCategory() {
       if (error) throw error
       return data.id as string
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['categories'] }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['categories'] })
+      queryClient.invalidateQueries({ queryKey: ['salary_dates'] })
+    },
   })
 }
 
@@ -59,6 +63,7 @@ export function useDeleteCategory() {
       queryClient.invalidateQueries({ queryKey: ['categories'] })
       queryClient.invalidateQueries({ queryKey: ['transactions'] })
       queryClient.invalidateQueries({ queryKey: ['budgets'] })
+      queryClient.invalidateQueries({ queryKey: ['salary_dates'] })
     },
   })
 }

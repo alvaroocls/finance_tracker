@@ -53,10 +53,11 @@ export interface Transaction {
   updated_at: string
 }
 
-export interface TransactionWithRelations extends Transaction {
-  account: Account | null
-  category: Category | null
-  transfer_account: Account | null
+export interface TransactionWithRelations
+  extends Omit<Transaction, 'user_id' | 'created_at' | 'updated_at'> {
+  account: Pick<Account, 'id' | 'name'> | null
+  category: Pick<Category, 'id' | 'name' | 'color'> | null
+  transfer_account: Pick<Account, 'id' | 'name'> | null
 }
 
 export interface Budget {
