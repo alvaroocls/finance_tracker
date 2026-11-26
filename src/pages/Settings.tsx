@@ -10,7 +10,7 @@ import { Label } from '../components/ui/Label'
 import { PageHeader } from '../components/ui/PageHeader'
 import { Select } from '../components/ui/Select'
 import { useAuth } from '../context/AuthContext'
-import { useTheme } from '../context/ThemeContext'
+import { COLOR_THEMES, useTheme } from '../context/ThemeContext'
 import { useCategories, useDeleteCategory } from '../hooks/useCategories'
 import { useCustomPeriods, useDeleteCustomPeriod } from '../hooks/useCustomPeriods'
 import { useProfile, useUpdateProfile } from '../hooks/useProfile'
@@ -97,7 +97,7 @@ const PAYDAY_DAYS = Array.from({ length: 28 }, (_, index) => index + 1)
 
 export function Settings() {
   const { user, signOut } = useAuth()
-  const { theme, toggleTheme } = useTheme()
+  const { theme, toggleTheme, colorTheme, setColorTheme } = useTheme()
   const { data: profile } = useProfile()
   const updateProfile = useUpdateProfile()
   const { data: categories = [] } = useCategories()
@@ -265,36 +265,76 @@ export function Settings() {
             <CardTitle>Appearance</CardTitle>
           </CardHeader>
           <CardContent className="space-y-5">
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => setTheme('light')}
-                className={cn(
-                  'flex cursor-pointer items-center gap-2.5 rounded-xl border p-3 text-left text-sm font-medium transition-all',
-                  theme === 'light'
-                    ? 'border-blue-400 bg-blue-50/70 text-blue-700 ring-2 ring-blue-500/20 dark:bg-blue-500/10 dark:text-blue-300'
-                    : 'border-slate-200 text-slate-600 hover:bg-slate-50 dark:border-white/10 dark:text-slate-300 dark:hover:bg-white/5',
-                )}
-              >
-                <Sun className="h-4 w-4" /> Light
-                {theme === 'light' && <Check className="ml-auto h-4 w-4" />}
-              </button>
-              <button
-                type="button"
-                onClick={() => setTheme('dark')}
-                className={cn(
-                  'flex cursor-pointer items-center gap-2.5 rounded-xl border p-3 text-left text-sm font-medium transition-all',
-                  theme === 'dark'
-                    ? 'border-blue-400 bg-blue-50/70 text-blue-700 ring-2 ring-blue-500/20 dark:bg-blue-500/10 dark:text-blue-300'
-                    : 'border-slate-200 text-slate-600 hover:bg-slate-50 dark:border-white/10 dark:text-slate-300 dark:hover:bg-white/5',
-                )}
-              >
-                <Moon className="h-4 w-4" /> Dark
-                {theme === 'dark' && <Check className="ml-auto h-4 w-4" />}
-              </button>
+            <div className="space-y-2">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">
+                Mode
+              </p>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setTheme('light')}
+                  className={cn(
+                    'flex cursor-pointer items-center gap-2.5 rounded-xl border p-3 text-left text-sm font-medium transition-all',
+                    theme === 'light'
+                      ? 'border-blue-400 bg-blue-50/70 text-blue-700 ring-2 ring-blue-500/20 dark:bg-blue-500/10 dark:text-blue-300'
+                      : 'border-slate-200 text-slate-600 hover:bg-slate-50 dark:border-white/10 dark:text-slate-300 dark:hover:bg-white/5',
+                  )}
+                >
+                  <Sun className="h-4 w-4" /> Light
+                  {theme === 'light' && <Check className="ml-auto h-4 w-4" />}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setTheme('dark')}
+                  className={cn(
+                    'flex cursor-pointer items-center gap-2.5 rounded-xl border p-3 text-left text-sm font-medium transition-all',
+                    theme === 'dark'
+                      ? 'border-blue-400 bg-blue-50/70 text-blue-700 ring-2 ring-blue-500/20 dark:bg-blue-500/10 dark:text-blue-300'
+                      : 'border-slate-200 text-slate-600 hover:bg-slate-50 dark:border-white/10 dark:text-slate-300 dark:hover:bg-white/5',
+                  )}
+                >
+                  <Moon className="h-4 w-4" /> Dark
+                  {theme === 'dark' && <Check className="ml-auto h-4 w-4" />}
+                </button>
+              </div>
             </div>
 
-            <div className="flex items-center justify-between border-t border-slate-100 pt-5 dark:border-white/10">
+            <div className="space-y-2 border-t border-slate-100 pt-4 dark:border-white/10">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">
+                Color theme
+              </p>
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                {COLOR_THEMES.map((option) => {
+                  const active = colorTheme === option.id
+                  return (
+                    <button
+                      key={option.id}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => setColorTheme(option.id)}
+                      className={cn(
+                        'flex cursor-pointer items-center gap-2.5 rounded-xl border p-2.5 text-left text-sm font-medium transition-all',
+                        active
+                          ? 'border-blue-400 bg-blue-50/70 text-blue-700 ring-2 ring-blue-500/20 dark:bg-blue-500/10 dark:text-blue-300'
+                          : 'border-slate-200 text-slate-600 hover:bg-slate-50 dark:border-white/10 dark:text-slate-300 dark:hover:bg-white/5',
+                      )}
+                    >
+                      <span
+                        aria-hidden="true"
+                        className="h-4 w-4 shrink-0 rounded-full ring-1 ring-inset ring-black/10 dark:ring-white/20"
+                        style={{
+                          background: `linear-gradient(135deg, ${option.from}, ${option.to})`,
+                        }}
+                      />
+                      <span className="min-w-0 flex-1 truncate">{option.label}</span>
+                      {active && <Check className="h-3.5 w-3.5 shrink-0" />}
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-5 dark:border-white/10">
               <div>
                 <p className="text-sm font-medium text-slate-900 dark:text-slate-100">Sign out</p>
                 <p className="text-xs text-slate-500 dark:text-slate-400">
@@ -416,27 +456,29 @@ export function Settings() {
                               {item.source_key ? ` · Overrides ${item.source_key}` : ''}
                             </p>
                           </div>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setEditingCustomPeriod(item)
-                              setPeriodModalOpen(true)
-                            }}
-                            className="cursor-pointer rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-white/10 dark:hover:text-slate-200"
-                            aria-label="Edit custom period"
-                          >
-                            <Pencil className="h-3.5 w-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setDeletingCustomPeriod(item)}
-                            className="cursor-pointer rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-500/10 dark:hover:text-rose-300"
-                            aria-label={
-                              item.source_key ? 'Reset period to default' : 'Delete custom period'
-                            }
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
+                          <div className="flex shrink-0 items-center gap-0.5">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingCustomPeriod(item)
+                                setPeriodModalOpen(true)
+                              }}
+                              className="cursor-pointer rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-white/10 dark:hover:text-slate-200"
+                              aria-label="Edit custom period"
+                            >
+                              <Pencil className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setDeletingCustomPeriod(item)}
+                              className="cursor-pointer rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-500/10 dark:hover:text-rose-300"
+                              aria-label={
+                                item.source_key ? 'Reset period to default' : 'Delete custom period'
+                              }
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
                         </div>
                       )
                     })

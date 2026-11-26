@@ -57,7 +57,7 @@ function Brand({ compact = false }: { compact?: boolean }) {
         <BrandMark className="h-[18px] w-[18px]" />
       </div>
       <div className="leading-tight">
-        <p className="font-display text-sm font-bold tracking-tight text-slate-900 dark:text-slate-100">
+        <p className="whitespace-nowrap font-display text-sm font-bold tracking-tight text-slate-900 dark:text-slate-100">
           Finance Tracker
         </p>
         {!compact && (
@@ -109,7 +109,7 @@ function MobileBottomLink({ item }: { item: NavItem }) {
           >
             <item.icon className="h-5 w-5" />
           </span>
-          <span className="truncate">{item.label}</span>
+          <span className="truncate px-0.5">{item.label}</span>
         </>
       )}
     </NavLink>
@@ -148,7 +148,7 @@ export function AppLayout() {
                 cn(
                   'group relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-all duration-200',
                   isActive
-                    ? 'bg-blue-50 text-blue-700 shadow-[inset_0_0_0_1px_rgb(37_99_235/0.12)] dark:bg-blue-500/10 dark:text-blue-300 dark:shadow-[inset_0_0_0_1px_rgb(96_165_250/0.2)]'
+                    ? 'bg-blue-50 text-blue-700 ring-1 ring-inset ring-blue-600/15 dark:bg-blue-500/10 dark:text-blue-300 dark:ring-blue-400/20'
                     : 'text-slate-600 hover:bg-slate-100/80 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-white/5 dark:hover:text-slate-100',
                 )
               }

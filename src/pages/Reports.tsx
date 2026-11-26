@@ -156,11 +156,11 @@ export function Reports() {
         title="Reports"
         description="Understand your income, spending and trends over time."
         action={
-          <div className="flex items-center gap-2">
+          <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
             <Select
               value={rangeCount}
               onChange={(event) => setRangeCount(Number(event.target.value))}
-              className="h-9 w-52"
+              className="h-9 min-w-0 flex-1 sm:w-52 sm:flex-none"
               aria-label="Date range"
             >
               {RANGE_OPTIONS.map((option) => (
@@ -273,7 +273,7 @@ export function Reports() {
                 <Select
                   value={focusKeyValue}
                   onChange={(event) => setSelectedFocus(event.target.value)}
-                  className="mb-4 h-9 w-52"
+                  className="mb-4 h-9 w-full sm:w-64"
                   aria-label="Pay period to break down"
                 >
                   {visibleKeys.map((key) => (
@@ -352,13 +352,13 @@ export function Reports() {
               </CardHeader>
               <CardContent className="mt-4 p-0">
                 <div className="overflow-x-auto">
-                  <table className="w-full text-sm">
+                  <table className="w-full text-xs sm:text-sm">
                     <thead>
                       <tr className="border-y border-slate-100 bg-slate-50/60 text-[11px] uppercase tracking-wider text-slate-500 dark:border-white/10 dark:bg-white/5 dark:text-slate-400">
-                        <th className="px-5 py-2.5 text-left font-semibold">Period</th>
-                        <th className="px-5 py-2.5 text-right font-semibold">Income</th>
-                        <th className="px-5 py-2.5 text-right font-semibold">Expense</th>
-                        <th className="px-5 py-2.5 text-right font-semibold">Net</th>
+                        <th className="px-3 py-2.5 text-left font-semibold sm:px-5">Period</th>
+                        <th className="px-3 py-2.5 text-right font-semibold sm:px-5">Income</th>
+                        <th className="px-3 py-2.5 text-right font-semibold sm:px-5">Expense</th>
+                        <th className="px-3 py-2.5 text-right font-semibold sm:px-5">Net</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -367,16 +367,16 @@ export function Reports() {
                           key={row.key}
                           className="border-b border-slate-100/70 transition-colors last:border-0 hover:bg-slate-50/70 dark:border-white/5 dark:hover:bg-white/5"
                         >
-                          <td className="whitespace-nowrap px-5 py-3 font-medium text-slate-700 dark:text-slate-200">
+                          <td className="whitespace-nowrap px-3 py-2.5 font-medium text-slate-700 dark:text-slate-200 sm:px-5 sm:py-3">
                             {periodLabel(row.period)}
                           </td>
-                          <td className="num whitespace-nowrap px-5 py-3 text-right text-emerald-600 dark:text-emerald-400">
+                          <td className="num whitespace-nowrap px-3 py-2.5 text-right text-emerald-600 dark:text-emerald-400 sm:px-5 sm:py-3">
                             {formatIDR(row.Income)}
                           </td>
-                          <td className="num whitespace-nowrap px-5 py-3 text-right text-rose-600 dark:text-rose-400">
+                          <td className="num whitespace-nowrap px-3 py-2.5 text-right text-rose-600 dark:text-rose-400 sm:px-5 sm:py-3">
                             {formatIDR(row.Expense)}
                           </td>
-                          <td className="num whitespace-nowrap px-5 py-3 text-right font-semibold text-slate-900 dark:text-slate-100">
+                          <td className="num whitespace-nowrap px-3 py-2.5 text-right font-semibold text-slate-900 dark:text-slate-100 sm:px-5 sm:py-3">
                             {formatIDR(row.Net)}
                           </td>
                         </tr>

@@ -79,24 +79,23 @@ export function MoneyLeftDetailModal({
               {moneyLeft.dueBillItems.length > 0 && (
                 <div className="space-y-1.5 rounded-xl border border-slate-200/80 bg-slate-50/80 p-3 dark:border-white/10 dark:bg-white/[0.03]">
                   {moneyLeft.dueBillItems.map((item) => (
-                    <div
-                      key={item.id}
-                      className="flex items-center justify-between gap-2 text-xs"
-                    >
-                      <div className="flex min-w-0 items-center gap-2">
-                        <span className="truncate font-medium text-slate-700 dark:text-slate-200">
+                    <div key={item.id} className="space-y-0.5 text-xs">
+                      <div className="flex items-start justify-between gap-2">
+                        <span className="font-medium leading-snug text-slate-700 dark:text-slate-200">
                           {item.name}
                         </span>
-                        <span className="shrink-0 text-slate-400 dark:text-slate-500">
+                        <span className="num shrink-0 whitespace-nowrap font-medium text-slate-700 dark:text-slate-200">
+                          {formatAmount(item.amount)}
+                        </span>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="text-[11px] text-slate-400 dark:text-slate-500">
                           Due {formatDate(item.dueDate)}
                         </span>
                         {item.coveredByBudget && (
-                          <Badge className="shrink-0 px-1.5 py-0 text-[10px]">In budget</Badge>
+                          <Badge className="px-1.5 py-0 text-[10px]">In budget</Badge>
                         )}
                       </div>
-                      <span className="num shrink-0 font-medium text-slate-700 dark:text-slate-200">
-                        {formatAmount(item.amount)}
-                      </span>
                     </div>
                   ))}
                   {moneyLeft.dueBillsCoveredByBudget > 0 && (

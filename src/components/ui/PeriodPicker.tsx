@@ -14,6 +14,7 @@ interface PeriodPickerProps {
   onChange: (key: string) => void
   ariaLabel?: string
   editable?: boolean
+  className?: string
 }
 
 export function PeriodPicker({
@@ -22,6 +23,7 @@ export function PeriodPicker({
   onChange,
   ariaLabel = 'Pay period',
   editable = true,
+  className,
 }: PeriodPickerProps) {
   const [modalOpen, setModalOpen] = useState(false)
 
@@ -37,11 +39,16 @@ export function PeriodPicker({
 
   return (
     <>
-      <div className="flex items-center gap-1 rounded-xl border border-slate-200/80 bg-white/95 p-1 shadow-xs dark:border-white/10 dark:bg-white/5">
+      <div
+        className={cn(
+          'flex max-w-full items-center gap-1 rounded-xl border border-slate-200/80 bg-white/95 p-1 shadow-xs dark:border-white/10 dark:bg-white/5',
+          className,
+        )}
+      >
         <Button
           variant="ghost"
           size="icon"
-          className="h-8 w-8"
+          className="h-8 w-8 shrink-0"
           onClick={() => shift(-1)}
           disabled={currentIndex <= 0}
           aria-label="Previous pay period"
@@ -51,7 +58,7 @@ export function PeriodPicker({
         <select
           value={selectValue}
           onChange={(event) => onChange(event.target.value)}
-          className="h-8 max-w-56 cursor-pointer rounded-lg border-0 bg-transparent px-2 text-sm font-medium text-slate-700 focus:outline-none dark:text-slate-200"
+          className="h-8 min-w-0 flex-1 cursor-pointer rounded-lg border-0 bg-transparent px-2 text-sm font-medium text-slate-700 focus:outline-none dark:text-slate-200 sm:max-w-56 sm:flex-none"
           aria-label={ariaLabel}
         >
           {periods.map((period) => {
@@ -66,7 +73,7 @@ export function PeriodPicker({
         <Button
           variant="ghost"
           size="icon"
-          className="h-8 w-8"
+          className="h-8 w-8 shrink-0"
           onClick={() => shift(1)}
           disabled={currentIndex >= periods.length - 1}
           aria-label="Next pay period"
@@ -75,12 +82,12 @@ export function PeriodPicker({
         </Button>
         {editable && selectedPeriodObj && (
           <>
-            <span aria-hidden="true" className="mx-0.5 h-4 w-px bg-slate-200 dark:bg-white/10" />
+            <span aria-hidden="true" className="mx-0.5 h-4 w-px shrink-0 bg-slate-200 dark:bg-white/10" />
             <Button
               variant="ghost"
               size="icon"
               className={cn(
-                'h-8 w-8',
+                'h-8 w-8 shrink-0',
                 selectedPeriodObj.isCustom &&
                   'text-blue-600 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300',
               )}

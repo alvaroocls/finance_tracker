@@ -171,6 +171,7 @@ export function Budgets() {
           value={periodKeyValue}
           onChange={setSelectedPeriod}
           ariaLabel="Budget pay period"
+          className="w-full sm:w-auto"
         />
         {copySource && (
           <Button
@@ -242,7 +243,7 @@ export function Budgets() {
                   </p>
                   <Badge variant={totalStatus.variant}>{totalStatus.label}</Badge>
                 </div>
-                <p className="num mt-2 font-display text-3xl font-semibold tracking-tight text-slate-900 dark:text-white">
+                <p className="num mt-2 font-display text-2xl font-semibold tracking-tight text-slate-900 dark:text-white sm:text-3xl">
                   {formatIDR(totalBudgetedSpent)}
                   <span className="mt-0.5 block text-xs font-normal text-slate-400 sm:ml-2 sm:mt-0 sm:inline sm:text-sm dark:text-slate-500">
                     of {formatIDR(totalBudgeted)}
@@ -279,10 +280,10 @@ export function Budgets() {
               const over = spent > amount
               const status = statusFor(percent, budget.threshold)
               return (
-                <Card key={budget.id} className="p-5">
+                <Card key={budget.id} className="p-4 sm:p-5">
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
-                      <p className="truncate text-sm font-semibold text-slate-900 dark:text-slate-100">
+                      <p className="text-sm font-semibold leading-snug text-slate-900 dark:text-slate-100">
                         {categoryName(budget.category_id)}
                       </p>
                       <p className="num mt-0.5 text-xs text-slate-500 dark:text-slate-400">

@@ -36,6 +36,10 @@
         if (t === 'dark' || (!t && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
           document.documentElement.classList.add('dark');
         }
+        var ct = localStorage.getItem('fin-color-theme');
+        if (ct === 'emerald' || ct === 'violet' || ct === 'rose' || ct === 'amber' || ct === 'graphite') {
+          document.documentElement.dataset.colorTheme = ct;
+        }
       } catch (e) {}
     </script>
     <title>Finance Tracker</title>

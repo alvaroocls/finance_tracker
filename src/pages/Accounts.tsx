@@ -108,7 +108,7 @@ export function Accounts() {
               <Icon className="h-[18px] w-[18px]" />
             </span>
             <div className="min-w-0">
-              <p className="truncate text-sm font-semibold text-slate-900 dark:text-slate-100">
+              <p className="line-clamp-2 text-sm font-semibold leading-snug text-slate-900 dark:text-slate-100">
                 {account.name}
               </p>
               <p className="text-xs text-slate-500 dark:text-slate-400">
@@ -116,7 +116,7 @@ export function Accounts() {
               </p>
             </div>
           </div>
-          <div className="flex items-center gap-0.5">
+          <div className="flex shrink-0 items-center gap-0.5">
             <button
               type="button"
               onClick={() => handleToggleArchive(account)}
@@ -170,7 +170,7 @@ export function Accounts() {
         }
       />
 
-      <Card className="relative mb-5 overflow-hidden border-transparent bg-gradient-to-br from-blue-600 via-blue-600 to-blue-700 p-6 text-white shadow-lg shadow-blue-600/25 dark:border-transparent dark:from-blue-600 dark:via-blue-700 dark:to-blue-800">
+      <Card className="relative mb-5 overflow-hidden border-transparent bg-gradient-to-br from-blue-600 via-blue-600 to-blue-700 p-5 text-white shadow-lg shadow-blue-600/25 dark:border-transparent dark:from-blue-600 dark:via-blue-700 dark:to-blue-800 sm:p-6">
         <div
           aria-hidden="true"
           className="pointer-events-none absolute -right-10 -top-16 h-48 w-48 rounded-full bg-white/15 blur-2xl"
@@ -180,7 +180,7 @@ export function Accounts() {
             <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-blue-100/90">
               Total net worth
             </p>
-            <p className="num mt-2 font-display text-3xl font-semibold tracking-tight">
+            <p className="num mt-2 font-display text-2xl font-semibold tracking-tight sm:text-3xl">
               {formatIDR(total)}
             </p>
             <p className="mt-1 text-xs text-blue-100/70">

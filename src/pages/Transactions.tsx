@@ -268,22 +268,35 @@ export function Transactions() {
                 {recurringItems.map((item) => {
                   const isLogged = item.last_logged_period === currentKey
                   const dueDate = dueDateInPeriod(currentPeriodObj, item.day_of_month)
+                  const amountTone =
+                    item.type === 'income'
+                      ? 'text-emerald-600 dark:text-emerald-400'
+                      : item.type === 'transfer'
+                        ? 'text-sky-600 dark:text-sky-400'
+                        : 'text-rose-600 dark:text-rose-400'
                   return (
                     <div
                       key={item.id}
-                      className="flex flex-wrap items-center justify-between gap-2 py-2.5"
+                      className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-3"
                     >
                       <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-2">
+                        <div className="flex items-start justify-between gap-2">
                           <p
                             className={
                               item.active
-                                ? 'truncate text-sm font-medium text-slate-900 dark:text-slate-100'
-                                : 'truncate text-sm font-medium text-slate-400 line-through'
+                                ? 'break-words text-sm font-medium leading-snug text-slate-900 dark:text-slate-100'
+                                : 'break-words text-sm font-medium leading-snug text-slate-400 line-through'
                             }
                           >
                             {item.name}
                           </p>
+                          <span
+                            className={`num shrink-0 whitespace-nowrap text-sm font-semibold sm:hidden ${amountTone}`}
+                          >
+                            {formatIDR(item.amount)}
+                          </span>
+                        </div>
+                        <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
                           {!item.active ? (
                             <Badge>Paused</Badge>
                           ) : isLogged ? (
@@ -293,79 +306,75 @@ export function Transactions() {
                           ) : (
                             <Badge variant="warning">Due {formatDate(dueDate)}</Badge>
                           )}
+                          <span className="text-xs text-slate-500 dark:text-slate-400">
+                            {item.category?.name ??
+                              (item.type === 'transfer'
+                                ? `Transfer → ${item.transfer_account?.name ?? 'Account'}`
+                                : item.type)}
+                            {item.account?.name ? ` · ${item.account.name}` : ''}
+                          </span>
                         </div>
-                        <p className="mt-0.5 truncate text-xs text-slate-500 dark:text-slate-400">
-                          {item.category?.name ??
-                            (item.type === 'transfer'
-                              ? `Transfer → ${item.transfer_account?.name ?? 'Account'}`
-                              : item.type)}
-                          {item.account?.name ? ` · ${item.account.name}` : ''}
-                        </p>
                       </div>
-                      <div className="flex shrink-0 items-center gap-1.5">
+                      <div className="flex items-center justify-between gap-2 sm:shrink-0 sm:justify-end">
                         <span
-                          className={
-                            item.type === 'income'
-                              ? 'num mr-1 text-sm font-semibold text-emerald-600 dark:text-emerald-400'
-                              : item.type === 'transfer'
-                                ? 'num mr-1 text-sm font-semibold text-sky-600 dark:text-sky-400'
-                                : 'num mr-1 text-sm font-semibold text-rose-600 dark:text-rose-400'
-                          }
+                          className={`num mr-1 hidden whitespace-nowrap text-sm font-semibold sm:inline ${amountTone}`}
                         >
                           {formatIDR(item.amount)}
                         </span>
-                        {item.active && !isLogged && (
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            disabled={logRecurring.isPending}
-                            onClick={() =>
-                              logRecurring.mutate(
-                                { item, period: currentPeriodObj, periodKey: currentKey },
-                                {
-                                  onSuccess: () => toast.success(`Logged "${item.name}"`),
-                                  onError: (error) => toast.error(error.message),
-                                },
-                              )
-                            }
-                          >
-                            Log
-                          </Button>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() =>
-                            toggleRecurring.mutate({ id: item.id, active: !item.active })
-                          }
-                          className="cursor-pointer rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-white/10 dark:hover:text-slate-200"
-                          aria-label={item.active ? 'Pause template' : 'Resume template'}
-                          title={item.active ? 'Pause' : 'Resume'}
-                        >
-                          {item.active ? (
-                            <Pause className="h-3.5 w-3.5" />
-                          ) : (
-                            <Play className="h-3.5 w-3.5" />
+                        <div className="ml-auto flex items-center gap-1 sm:ml-0">
+                          {item.active && !isLogged && (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              disabled={logRecurring.isPending}
+                              onClick={() =>
+                                logRecurring.mutate(
+                                  { item, period: currentPeriodObj, periodKey: currentKey },
+                                  {
+                                    onSuccess: () => toast.success(`Logged "${item.name}"`),
+                                    onError: (error) => toast.error(error.message),
+                                  },
+                                )
+                              }
+                            >
+                              Log
+                            </Button>
                           )}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setEditingRecurring(item)
-                            setRecurringFormOpen(true)
-                          }}
-                          className="cursor-pointer rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-white/10 dark:hover:text-slate-200"
-                          aria-label="Edit recurring template"
-                        >
-                          <Pencil className="h-3.5 w-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setDeletingRecurring(item)}
-                          className="cursor-pointer rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-500/10 dark:hover:text-rose-300"
-                          aria-label="Delete recurring template"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              toggleRecurring.mutate({ id: item.id, active: !item.active })
+                            }
+                            className="cursor-pointer rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-white/10 dark:hover:text-slate-200"
+                            aria-label={item.active ? 'Pause template' : 'Resume template'}
+                            title={item.active ? 'Pause' : 'Resume'}
+                          >
+                            {item.active ? (
+                              <Pause className="h-3.5 w-3.5" />
+                            ) : (
+                              <Play className="h-3.5 w-3.5" />
+                            )}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingRecurring(item)
+                              setRecurringFormOpen(true)
+                            }}
+                            className="cursor-pointer rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-white/10 dark:hover:text-slate-200"
+                            aria-label="Edit recurring template"
+                          >
+                            <Pencil className="h-3.5 w-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setDeletingRecurring(item)}
+                            className="cursor-pointer rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-500/10 dark:hover:text-rose-300"
+                            aria-label="Delete recurring template"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
                       </div>
                     </div>
                   )
@@ -386,46 +395,49 @@ export function Transactions() {
             value={periodKeyValue}
             onChange={setSelectedPeriod}
             ariaLabel="Filter pay period"
+            className="w-full sm:w-auto"
           />
-          <Select
-            value={type}
-            onChange={(event) => setType(event.target.value as 'all' | TransactionType)}
-            className="h-9 w-32"
-            aria-label="Filter type"
-          >
-            <option value="all">All types</option>
-            <option value="income">Income</option>
-            <option value="expense">Expense</option>
-            <option value="transfer">Transfer</option>
-          </Select>
-          <Select
-            value={accountId}
-            onChange={(event) => setAccountId(event.target.value)}
-            className="h-9 w-40"
-            aria-label="Filter account"
-          >
-            <option value="all">All accounts</option>
-            {accounts.map((account) => (
-              <option key={account.id} value={account.id}>
-                {account.name}
-                {account.archived ? ' (Archived)' : ''}
-              </option>
-            ))}
-          </Select>
-          <Select
-            value={categoryId}
-            onChange={(event) => setCategoryId(event.target.value)}
-            className="h-9 w-40"
-            aria-label="Filter category"
-          >
-            <option value="all">All categories</option>
-            {categories.map((category) => (
-              <option key={category.id} value={category.id}>
-                {category.name}
-              </option>
-            ))}
-          </Select>
-          <div className="relative ml-auto w-full sm:w-56">
+          <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap">
+            <Select
+              value={type}
+              onChange={(event) => setType(event.target.value as 'all' | TransactionType)}
+              className="h-9 w-full sm:w-32"
+              aria-label="Filter type"
+            >
+              <option value="all">All types</option>
+              <option value="income">Income</option>
+              <option value="expense">Expense</option>
+              <option value="transfer">Transfer</option>
+            </Select>
+            <Select
+              value={accountId}
+              onChange={(event) => setAccountId(event.target.value)}
+              className="h-9 w-full sm:w-40"
+              aria-label="Filter account"
+            >
+              <option value="all">All accounts</option>
+              {accounts.map((account) => (
+                <option key={account.id} value={account.id}>
+                  {account.name}
+                  {account.archived ? ' (Archived)' : ''}
+                </option>
+              ))}
+            </Select>
+            <Select
+              value={categoryId}
+              onChange={(event) => setCategoryId(event.target.value)}
+              className="col-span-2 h-9 w-full sm:col-span-1 sm:w-40"
+              aria-label="Filter category"
+            >
+              <option value="all">All categories</option>
+              {categories.map((category) => (
+                <option key={category.id} value={category.id}>
+                  {category.name}
+                </option>
+              ))}
+            </Select>
+          </div>
+          <div className="relative w-full sm:ml-auto sm:w-56">
             <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
             <Input
               value={search}

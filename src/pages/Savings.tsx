@@ -194,7 +194,7 @@ export function Savings() {
             const accountName = accounts.find((account) => account.id === goal.account_id)?.name
 
             return (
-              <Card key={goal.id} className="p-5">
+              <Card key={goal.id} className="p-4 sm:p-5">
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex min-w-0 items-start gap-3">
                     <span
@@ -202,7 +202,7 @@ export function Savings() {
                       style={{ backgroundColor: goal.color }}
                     />
                     <div className="min-w-0">
-                      <p className="truncate text-sm font-semibold text-slate-900 dark:text-slate-100">
+                      <p className="text-sm font-semibold leading-snug text-slate-900 dark:text-slate-100">
                         {goal.name}
                       </p>
                       <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-400 dark:text-slate-500">
@@ -236,9 +236,9 @@ export function Savings() {
                   </div>
                 </div>
 
-                <p className="num mt-4 font-display text-2xl font-semibold tracking-tight text-slate-900 dark:text-white">
+                <p className="num mt-4 font-display text-xl font-semibold tracking-tight text-slate-900 dark:text-white sm:text-2xl">
                   {formatIDR(saved)}
-                  <span className="ml-2 text-xs font-normal text-slate-400 dark:text-slate-500">
+                  <span className="mt-0.5 block text-xs font-normal text-slate-400 sm:ml-2 sm:mt-0 sm:inline dark:text-slate-500">
                     of {formatIDR(target)}
                   </span>
                 </p>
@@ -272,11 +272,13 @@ export function Savings() {
                       return (
                         <div
                           key={contribution.id}
-                          className="flex items-center gap-2 py-2 text-xs"
+                          className="flex items-start gap-2 py-2.5 text-xs sm:items-center sm:py-2"
                         >
                           <span
                             className={
-                              isDeposit ? 'text-emerald-500' : 'text-rose-500'
+                              isDeposit
+                                ? 'mt-0.5 shrink-0 text-emerald-500 sm:mt-0'
+                                : 'mt-0.5 shrink-0 text-rose-500 sm:mt-0'
                             }
                           >
                             {isDeposit ? (
@@ -286,46 +288,82 @@ export function Savings() {
                             )}
                           </span>
                           <div className="min-w-0 flex-1">
-                            <p className="truncate text-slate-600 dark:text-slate-300">
-                              {contribution.note || (isDeposit ? 'Deposit' : 'Withdrawal')}
-                            </p>
-                            <div className="flex items-center gap-1.5 text-[10px] text-slate-400">
-                              <span>{formatDate(contribution.date)}</span>
-                              {contribution.transaction_id && (
-                                <Badge variant="transfer" className="px-1.5 py-0 text-[9px]">
-                                  Synced
-                                </Badge>
-                              )}
+                            <div className="flex items-start justify-between gap-2">
+                              <p className="line-clamp-2 text-slate-600 dark:text-slate-300 sm:truncate">
+                                {contribution.note || (isDeposit ? 'Deposit' : 'Withdrawal')}
+                              </p>
+                              <span
+                                className={
+                                  isDeposit
+                                    ? 'num shrink-0 whitespace-nowrap font-medium text-emerald-600 dark:text-emerald-400 sm:hidden'
+                                    : 'num shrink-0 whitespace-nowrap font-medium text-rose-600 dark:text-rose-400 sm:hidden'
+                                }
+                              >
+                                {formatIDR(Number(contribution.amount))}
+                              </span>
+                            </div>
+                            <div className="mt-0.5 flex items-center justify-between gap-2">
+                              <div className="flex flex-wrap items-center gap-1.5 text-[10px] text-slate-400">
+                                <span>{formatDate(contribution.date)}</span>
+                                {contribution.transaction_id && (
+                                  <Badge variant="transfer" className="px-1.5 py-0 text-[9px]">
+                                    Synced
+                                  </Badge>
+                                )}
+                              </div>
+                              <div className="flex shrink-0 items-center gap-0.5 sm:hidden">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setContributionGoal(goal)
+                                    setEditingContribution(contribution)
+                                  }}
+                                  className="cursor-pointer rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-white/10 dark:hover:text-slate-200"
+                                  aria-label="Edit contribution"
+                                >
+                                  <Pencil className="h-3 w-3" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setDeletingContribution(contribution)}
+                                  className="cursor-pointer rounded-lg p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-500/10 dark:hover:text-rose-300"
+                                  aria-label="Delete contribution"
+                                >
+                                  <Trash2 className="h-3 w-3" />
+                                </button>
+                              </div>
                             </div>
                           </div>
                           <span
                             className={
                               isDeposit
-                                ? 'num text-emerald-600 dark:text-emerald-400'
-                                : 'num text-rose-600 dark:text-rose-400'
+                                ? 'num hidden shrink-0 whitespace-nowrap text-emerald-600 dark:text-emerald-400 sm:inline'
+                                : 'num hidden shrink-0 whitespace-nowrap text-rose-600 dark:text-rose-400 sm:inline'
                             }
                           >
                             {formatIDR(Number(contribution.amount))}
                           </span>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setContributionGoal(goal)
-                              setEditingContribution(contribution)
-                            }}
-                            className="cursor-pointer rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-white/10 dark:hover:text-slate-200"
-                            aria-label="Edit contribution"
-                          >
-                            <Pencil className="h-3 w-3" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setDeletingContribution(contribution)}
-                            className="cursor-pointer rounded-lg p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-500/10 dark:hover:text-rose-300"
-                            aria-label="Delete contribution"
-                          >
-                            <Trash2 className="h-3 w-3" />
-                          </button>
+                          <div className="hidden shrink-0 items-center gap-0.5 sm:flex">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setContributionGoal(goal)
+                                setEditingContribution(contribution)
+                              }}
+                              className="cursor-pointer rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-white/10 dark:hover:text-slate-200"
+                              aria-label="Edit contribution"
+                            >
+                              <Pencil className="h-3 w-3" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setDeletingContribution(contribution)}
+                              className="cursor-pointer rounded-lg p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-500/10 dark:hover:text-rose-300"
+                              aria-label="Delete contribution"
+                            >
+                              <Trash2 className="h-3 w-3" />
+                            </button>
+                          </div>
                         </div>
                       )
                     })}

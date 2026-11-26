@@ -20,7 +20,7 @@ import { cn } from '../../lib/cn'
 import { periodLabel, type PaycheckPeriod } from '../../lib/dates'
 import type { Category } from '../../lib/types'
 
-export type DailyCategorySlice = { name: string; color: string; amount: number }
+export type DailyCategorySlice = { id: string; name: string; color: string; amount: number }
 export type DailySpendingPoint = {
   date: string
   label: string
@@ -92,6 +92,8 @@ interface DashboardChartsProps {
   onShowAllCategories: () => void
   onExcludeBills: () => void
   hasBillCategory: boolean
+  onSelectDay?: (date: string) => void
+  onSelectCategory?: (slice: DailyCategorySlice) => void
 }
 
 export function DashboardCharts({
@@ -110,6 +112,8 @@ export function DashboardCharts({
   onShowAllCategories,
   onExcludeBills,
   hasBillCategory,
+  onSelectDay,
+  onSelectCategory,
 }: DashboardChartsProps) {
   const [filterOpen, setFilterOpen] = useState(false)
   const excludedSet = new Set(excludedCategoryIds)
@@ -241,9 +245,21 @@ export function DashboardCharts({
               </p>
             </div>
           ) : (
-            <div className="h-64 w-full">
+            <div className={cn('h-64 w-full', onSelectDay && 'cursor-pointer')}>
               <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={dailySpending} barGap={2}>
+                <BarChart
+                  data={dailySpending}
+                  barGap={2}
+                  onClick={(state) => {
+                    if (!onSelectDay || state.activeTooltipIndex == null) return
+                    const idx = Number(state.activeTooltipIndex)
+                    if (!Number.isInteger(idx)) return
+                    const point = dailySpending[idx]
+                    if (point && point.Expense > 0) {
+                      onSelectDay(point.date)
+                    }
+                  }}
+                >
                   <CartesianGrid strokeDasharray="3 3" stroke={gridColor} vertical={false} />
                   <XAxis
                     dataKey="label"
@@ -257,7 +273,7 @@ export function DashboardCharts({
                     tickLine={false}
                     axisLine={false}
                     fontSize={12}
-                    width={70}
+                    width={56}
                     stroke={axisColor}
                     tickFormatter={(value) => compactMoney(Number(value))}
                   />
@@ -270,6 +286,7 @@ export function DashboardCharts({
                     fill="#f43f5e"
                     radius={[4, 4, 0, 0]}
                     maxBarSize={16}
+                    cursor={onSelectDay ? 'pointer' : undefined}
                     isAnimationActive={false}
                   />
                 </BarChart>
@@ -302,9 +319,18 @@ export function DashboardCharts({
                       paddingAngle={3}
                       strokeWidth={0}
                       isAnimationActive={false}
+                      className={onSelectCategory ? 'cursor-pointer' : undefined}
+                      onClick={(_, index) => {
+                        const slice = spendingSlices[index]
+                        if (slice) onSelectCategory?.(slice)
+                      }}
                     >
                       {spendingSlices.map((slice) => (
-                        <Cell key={slice.name} fill={slice.color} />
+                        <Cell
+                          key={slice.id}
+                          fill={slice.color}
+                          cursor={onSelectCategory ? 'pointer' : undefined}
+                        />
                       ))}
                     </Pie>
                     <Tooltip
@@ -322,21 +348,27 @@ export function DashboardCharts({
                   </span>
                 </div>
               </div>
-              <ul className="mt-2 min-h-0 flex-1 space-y-1.5 overflow-y-auto">
-                {spendingSlices.slice(0, 4).map((slice) => (
-                  <li key={slice.name} className="flex items-center justify-between gap-2 text-xs">
-                    <span className="flex min-w-0 items-center gap-1.5">
-                      <span
-                        className="h-2 w-2 shrink-0 rounded-full"
-                        style={{ backgroundColor: slice.color }}
-                      />
-                      <span className="truncate text-slate-600 dark:text-slate-300">
-                        {slice.name}
+              <ul className="mt-2 min-h-0 flex-1 space-y-0.5 overflow-y-auto">
+                {spendingSlices.map((slice) => (
+                  <li key={slice.id}>
+                    <button
+                      type="button"
+                      onClick={() => onSelectCategory?.(slice)}
+                      className="flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg px-1.5 py-1 text-left text-xs transition-colors hover:bg-slate-100/80 dark:hover:bg-white/5"
+                    >
+                      <span className="flex min-w-0 items-center gap-1.5">
+                        <span
+                          className="h-2 w-2 shrink-0 rounded-full"
+                          style={{ backgroundColor: slice.color }}
+                        />
+                        <span className="truncate text-slate-600 dark:text-slate-300">
+                          {slice.name}
+                        </span>
                       </span>
-                    </span>
-                    <span className="num shrink-0 font-medium text-slate-900 dark:text-slate-100">
-                      {money(slice.amount)}
-                    </span>
+                      <span className="num shrink-0 font-medium text-slate-900 dark:text-slate-100">
+                        {money(slice.amount)}
+                      </span>
+                    </button>
                   </li>
                 ))}
               </ul>

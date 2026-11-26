@@ -26,6 +26,7 @@ import { Progress } from '../components/ui/Progress'
 import { StatCard } from '../components/ui/StatCard'
 import { Spinner } from '../components/ui/Spinner'
 import { TransactionItem } from '../components/transactions/TransactionItem'
+import type { ChartDetailSelection } from '../components/dashboard/ChartDetailModal'
 import type { DailyCategorySlice } from '../components/dashboard/DashboardCharts'
 import { useAccounts, useAccountBalances } from '../hooks/useAccounts'
 import { useBudgets } from '../hooks/useBudgets'
@@ -54,6 +55,11 @@ const DashboardCharts = lazy(() =>
 const MoneyLeftDetailModal = lazy(() =>
   import('../components/savings/MoneyLeftDetailModal').then((m) => ({
     default: m.MoneyLeftDetailModal,
+  })),
+)
+const ChartDetailModal = lazy(() =>
+  import('../components/dashboard/ChartDetailModal').then((m) => ({
+    default: m.ChartDetailModal,
   })),
 )
 
@@ -113,6 +119,7 @@ export function Dashboard() {
   )
   const [selectedPeriod, setSelectedPeriod] = useState('')
   const [moneyLeftDetailOpen, setMoneyLeftDetailOpen] = useState(false)
+  const [chartDetail, setChartDetail] = useState<ChartDetailSelection | null>(null)
   const [savedExcluded, setSavedExcluded] = useState<string[] | null>(readSavedExcludedCategories)
 
   useEffect(() => {
@@ -266,6 +273,7 @@ export function Dashboard() {
       const entry =
         map.get(key) ??
         {
+          id: key,
           name: transaction.category?.name ?? 'Uncategorized',
           color: transaction.category?.color ?? '#94a3b8',
           amount: 0,
@@ -286,6 +294,7 @@ export function Dashboard() {
       const entry =
         dayCategories.get(key) ??
         {
+          id: key,
           name: transaction.category?.name ?? 'Uncategorized',
           color: transaction.category?.color ?? '#94a3b8',
           amount: 0,
@@ -306,6 +315,29 @@ export function Dashboard() {
       }
     })
   }, [currentPeriod, excludedCategorySet, period.start, cutoff])
+
+  const chartDetailTransactions = useMemo(() => {
+    if (!chartDetail) return []
+    if (chartDetail.kind === 'day') {
+      return currentPeriod
+        .filter(
+          (tx) =>
+            tx.type === 'expense' &&
+            tx.date === chartDetail.date &&
+            !(tx.category_id && excludedCategorySet.has(tx.category_id)),
+        )
+        .sort((a, b) => Number(b.amount) - Number(a.amount))
+    }
+    return currentPeriod
+      .filter(
+        (tx) =>
+          tx.type === 'expense' &&
+          (chartDetail.id === 'uncategorized'
+            ? !tx.category_id
+            : tx.category_id === chartDetail.id),
+      )
+      .sort((a, b) => b.date.localeCompare(a.date) || Number(b.amount) - Number(a.amount))
+  }, [chartDetail, currentPeriod, excludedCategorySet])
 
   const dailySpendingTotal = useMemo(
     () => dailySpending.reduce((sum, row) => sum + row.Expense, 0),
@@ -341,7 +373,7 @@ export function Dashboard() {
       .sort((a, b) => b.percent - a.percent)
   }, [budgets, periodKeyValue, spentByCategory, categories])
 
-  const budgetHealth = allPeriodBudgets.slice(0, 4)
+  const budgetHealth = allPeriodBudgets
   const budgetAlerts = allPeriodBudgets.filter((budget) => budget.percent >= budget.threshold)
   const hasOverBudget = budgetAlerts.some((budget) => budget.percent > 100)
 
@@ -365,12 +397,13 @@ export function Dashboard() {
         title="Dashboard"
         description={`${period.isCustom ? (period.label ? `${period.label} · ` : 'Custom period · ') : period.isFallback ? 'Monthly period · ' : 'Paycheck period · '}${periodLabel(period)}`}
         action={
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
             <PeriodPicker
               periods={periods}
               value={periodKeyValue}
               onChange={setSelectedPeriod}
               ariaLabel="Dashboard pay period"
+              className="w-full sm:w-auto"
             />
             <Button
               variant="outline"
@@ -514,6 +547,15 @@ export function Dashboard() {
           onShowAllCategories={showAllDailyCategories}
           onExcludeBills={excludeBillsDailyCategories}
           hasBillCategory={defaultBillIds.length > 0}
+          onSelectDay={(date) => setChartDetail({ kind: 'day', date })}
+          onSelectCategory={(slice) =>
+            setChartDetail({
+              kind: 'category',
+              id: slice.id,
+              name: slice.name,
+              color: slice.color,
+            })
+          }
         />
       </Suspense>
 
@@ -533,24 +575,27 @@ export function Dashboard() {
           <CardContent className="pt-0">
             <div className="divide-y divide-slate-100 dark:divide-white/10">
               {dueRecurring.slice(0, 4).map(({ item, dueDate }) => (
-                <div key={item.id} className="flex items-center justify-between gap-3 py-2.5">
+                <div
+                  key={item.id}
+                  className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-3"
+                >
                   <div className="min-w-0">
-                    <p className="truncate text-sm font-medium text-slate-900 dark:text-slate-100">
+                    <p className="break-words text-sm font-medium leading-snug text-slate-900 dark:text-slate-100">
                       {item.name}
                     </p>
-                    <p className="truncate text-xs text-slate-500 dark:text-slate-400">
+                    <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
                       Due {formatDate(dueDate)}
                       {item.account?.name ? ` · ${item.account.name}` : ''}
                     </p>
                   </div>
-                  <div className="flex shrink-0 items-center gap-2.5">
+                  <div className="flex items-center justify-between gap-2.5 sm:shrink-0 sm:justify-end">
                     <span
                       className={
                         item.type === 'income'
-                          ? 'num text-sm font-semibold text-emerald-600 dark:text-emerald-400'
+                          ? 'num whitespace-nowrap text-sm font-semibold text-emerald-600 dark:text-emerald-400'
                           : item.type === 'transfer'
-                            ? 'num text-sm font-semibold text-sky-600 dark:text-sky-400'
-                            : 'num text-sm font-semibold text-rose-600 dark:text-rose-400'
+                            ? 'num whitespace-nowrap text-sm font-semibold text-sky-600 dark:text-sky-400'
+                            : 'num whitespace-nowrap text-sm font-semibold text-rose-600 dark:text-rose-400'
                       }
                     >
                       {money(item.amount)}
@@ -601,11 +646,11 @@ export function Dashboard() {
               <div className="space-y-4">
                 {budgetHealth.map((budget) => (
                   <div key={budget.id}>
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="font-medium text-slate-700 dark:text-slate-200">
+                    <div className="flex items-start justify-between gap-2 text-xs">
+                      <span className="min-w-0 font-medium text-slate-700 dark:text-slate-200">
                         {budget.name}
                       </span>
-                      <span className="num text-slate-500 dark:text-slate-400">
+                      <span className="num shrink-0 whitespace-nowrap text-slate-500 dark:text-slate-400">
                         {money(budget.spent)} / {money(budget.amount)}
                       </span>
                     </div>
@@ -664,6 +709,26 @@ export function Dashboard() {
             onClose={() => setMoneyLeftDetailOpen(false)}
             moneyLeft={moneyLeft}
             formatAmount={money}
+          />
+        </Suspense>
+      )}
+
+      {chartDetail && (
+        <Suspense fallback={null}>
+          <ChartDetailModal
+            open={Boolean(chartDetail)}
+            onClose={() => setChartDetail(null)}
+            selection={chartDetail}
+            transactions={chartDetailTransactions}
+            period={period}
+            totalPeriodExpense={expense}
+            excludedCount={excludedCategoryIds.length}
+            hideAmount={!showBalances}
+            money={money}
+            onOpenTransactions={() => {
+              setChartDetail(null)
+              navigate('/transactions')
+            }}
           />
         </Suspense>
       )}
