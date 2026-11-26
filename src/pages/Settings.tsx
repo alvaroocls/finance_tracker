@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { Check, LogOut, Moon, Pencil, Plus, Sun, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
+import { Badge } from '../components/ui/Badge'
 import { Button } from '../components/ui/Button'
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/Card'
 import { ConfirmDialog } from '../components/ui/ConfirmDialog'
@@ -11,12 +12,17 @@ import { Select } from '../components/ui/Select'
 import { useAuth } from '../context/AuthContext'
 import { useTheme } from '../context/ThemeContext'
 import { useCategories, useDeleteCategory } from '../hooks/useCategories'
+import { useCustomPeriods, useDeleteCustomPeriod } from '../hooks/useCustomPeriods'
 import { useProfile, useUpdateProfile } from '../hooks/useProfile'
 import { cn } from '../lib/cn'
-import type { Category, CycleMode } from '../lib/types'
+import { periodLabel, periodTotalDays, toCustomPaycheckPeriod } from '../lib/dates'
+import type { Category, CustomPeriod, CycleMode } from '../lib/types'
 
 const CategoryForm = lazy(() =>
   import('../components/categories/CategoryForm').then((m) => ({ default: m.CategoryForm })),
+)
+const PeriodFormModal = lazy(() =>
+  import('../components/periods/PeriodFormModal').then((m) => ({ default: m.PeriodFormModal })),
 )
 
 function CategoryList({
@@ -96,6 +102,11 @@ export function Settings() {
   const updateProfile = useUpdateProfile()
   const { data: categories = [] } = useCategories()
   const deleteCategory = useDeleteCategory()
+  const { data: customPeriodData } = useCustomPeriods()
+  const deleteCustomPeriod = useDeleteCustomPeriod()
+
+  const customPeriods = customPeriodData?.items ?? []
+  const customPeriodsTableMissing = Boolean(customPeriodData?.tableMissing)
 
   const [displayName, setDisplayName] = useState('')
   const [cycleMode, setCycleMode] = useState<CycleMode>('auto')
@@ -104,6 +115,9 @@ export function Settings() {
   const [editingCategory, setEditingCategory] = useState<Category | null>(null)
   const [deletingCategory, setDeletingCategory] = useState<Category | null>(null)
   const [defaultType, setDefaultType] = useState<'income' | 'expense'>('expense')
+  const [periodModalOpen, setPeriodModalOpen] = useState(false)
+  const [editingCustomPeriod, setEditingCustomPeriod] = useState<CustomPeriod | null>(null)
+  const [deletingCustomPeriod, setDeletingCustomPeriod] = useState<CustomPeriod | null>(null)
 
   useEffect(() => {
     if (profile?.display_name) setDisplayName(profile.display_name)
@@ -176,6 +190,25 @@ export function Settings() {
       },
       onError: (error) => toast.error(error.message),
     })
+  }
+
+  const confirmDeleteCustomPeriod = () => {
+    if (!deletingCustomPeriod) return
+    const hadSource = Boolean(deletingCustomPeriod.source_key)
+    deleteCustomPeriod.mutate(
+      {
+        id: deletingCustomPeriod.id,
+        start_date: deletingCustomPeriod.start_date,
+        source_key: deletingCustomPeriod.source_key,
+      },
+      {
+        onSuccess: () => {
+          toast.success(hadSource ? 'Period reset to default' : 'Custom period deleted')
+          setDeletingCustomPeriod(null)
+        },
+        onError: (error) => toast.error(error.message),
+      },
+    )
   }
 
   const setTheme = (next: 'light' | 'dark') => {
@@ -326,6 +359,91 @@ export function Settings() {
                 {updateProfile.isPending ? 'Saving…' : 'Save pay cycle'}
               </Button>
             </div>
+
+            <div className="border-t border-slate-100 pt-4 dark:border-white/10">
+              <div className="mb-2 flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">
+                    Custom periods
+                  </p>
+                  <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-500 dark:bg-white/10 dark:text-slate-400">
+                    {customPeriods.length}
+                  </span>
+                </div>
+                {!customPeriodsTableMissing && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => {
+                      setEditingCustomPeriod(null)
+                      setPeriodModalOpen(true)
+                    }}
+                  >
+                    <Plus className="h-3.5 w-3.5" /> Add period
+                  </Button>
+                )}
+              </div>
+
+              {customPeriodsTableMissing ? (
+                <p className="rounded-xl border border-slate-200/80 bg-slate-50/70 px-3 py-3 text-xs text-slate-500 dark:border-white/10 dark:bg-white/[0.02] dark:text-slate-400">
+                  Run <code>supabase/migrations/0005_custom_periods.sql</code> in Supabase to enable
+                  customizing pay periods.
+                </p>
+              ) : (
+                <div className="divide-y divide-slate-100 overflow-hidden rounded-xl border border-slate-200/80 bg-white/60 dark:divide-white/10 dark:border-white/10 dark:bg-white/[0.02]">
+                  {customPeriods.length === 0 ? (
+                    <p className="px-3 py-4 text-xs text-slate-400">
+                      No custom periods yet. Modify a period from any period picker or add one here.
+                    </p>
+                  ) : (
+                    customPeriods.map((item) => {
+                      const mapped = toCustomPaycheckPeriod(item)
+                      const days = periodTotalDays(mapped)
+                      return (
+                        <div
+                          key={item.id}
+                          className="flex items-center gap-2.5 px-3 py-2.5 transition-colors hover:bg-slate-50/70 dark:hover:bg-white/5"
+                        >
+                          <div className="min-w-0 flex-1">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="text-sm font-medium text-slate-700 dark:text-slate-200">
+                                {periodLabel(mapped)}
+                              </span>
+                              {item.label && <Badge variant="transfer">{item.label}</Badge>}
+                            </div>
+                            <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                              {days} day{days === 1 ? '' : 's'}
+                              {item.source_key ? ` · Overrides ${item.source_key}` : ''}
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingCustomPeriod(item)
+                              setPeriodModalOpen(true)
+                            }}
+                            className="cursor-pointer rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-white/10 dark:hover:text-slate-200"
+                            aria-label="Edit custom period"
+                          >
+                            <Pencil className="h-3.5 w-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setDeletingCustomPeriod(item)}
+                            className="cursor-pointer rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-500/10 dark:hover:text-rose-300"
+                            aria-label={
+                              item.source_key ? 'Reset period to default' : 'Delete custom period'
+                            }
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      )
+                    })
+                  )}
+                </div>
+              )}
+            </div>
           </CardContent>
         </Card>
 
@@ -370,6 +488,34 @@ export function Settings() {
         loading={deleteCategory.isPending}
         title={deletingCategory ? `Delete "${deletingCategory.name}"?` : 'Delete category?'}
         description="Existing transactions will keep their amounts without a category."
+      />
+
+      {periodModalOpen && (
+        <Suspense fallback={null}>
+          <PeriodFormModal
+            open={periodModalOpen}
+            onClose={() => {
+              setPeriodModalOpen(false)
+              setEditingCustomPeriod(null)
+            }}
+            period={editingCustomPeriod ? toCustomPaycheckPeriod(editingCustomPeriod) : null}
+          />
+        </Suspense>
+      )}
+
+      <ConfirmDialog
+        open={Boolean(deletingCustomPeriod)}
+        onClose={() => setDeletingCustomPeriod(null)}
+        onConfirm={confirmDeleteCustomPeriod}
+        loading={deleteCustomPeriod.isPending}
+        title={
+          deletingCustomPeriod?.source_key ? 'Reset period to default?' : 'Delete custom period?'
+        }
+        description={
+          deletingCustomPeriod
+            ? `${periodLabel(toCustomPaycheckPeriod(deletingCustomPeriod))}${deletingCustomPeriod.label ? ` (${deletingCustomPeriod.label})` : ''}`
+            : undefined
+        }
       />
     </div>
   )

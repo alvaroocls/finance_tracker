@@ -1,10 +1,39 @@
 import { useMemo } from 'react'
 import { useBudgets } from './useBudgets'
 import { usePaycheckPeriods } from './usePaycheckPeriods'
+import { useRecurringTransactions } from './useRecurring'
 import { useSavingsContributions } from './useSavings'
 import { useTransactions } from './useTransactions'
-import { periodCutoff, todayISO, type PaycheckPeriod } from '../lib/dates'
-import type { Budget, SavingsContribution, TransactionWithRelations } from '../lib/types'
+import { dueDateInPeriod, periodCutoff, todayISO, type PaycheckPeriod } from '../lib/dates'
+import type {
+  Budget,
+  RecurringTransactionWithRelations,
+  SavingsContribution,
+  TransactionWithRelations,
+} from '../lib/types'
+
+export interface DueBillItem {
+  id: string
+  name: string
+  amount: number
+  dueDate: string
+  coveredByBudget: boolean
+}
+
+export interface MoneyLeftToSaveResult {
+  amount: number
+  income: number
+  outsideBudgetExpense: number
+  budgetTotal: number
+  budgetOverspend: number
+  budgetedCommitment: number
+  dueBills: number
+  dueBillsTotal: number
+  dueBillsCoveredByBudget: number
+  dueBillItems: DueBillItem[]
+  periodSavings: number
+  period: PaycheckPeriod
+}
 
 export function calculateMoneyLeftToSave(
   transactions: TransactionWithRelations[],
@@ -13,7 +42,8 @@ export function calculateMoneyLeftToSave(
   currentKey: string,
   period: PaycheckPeriod,
   cutoff: string = period.end,
-) {
+  recurringItems: RecurringTransactionWithRelations[] = [],
+): MoneyLeftToSaveResult {
   const periodBudgets = budgets.filter(
     (budget) => budget.period === currentKey && Boolean(budget.category_id),
   )
@@ -41,25 +71,65 @@ export function calculateMoneyLeftToSave(
     }
   }
 
+  const dueByCategory = new Map<string, number>()
+  let unbudgetedDueBills = 0
+  const dueBillItems: DueBillItem[] = []
+
+  for (const item of recurringItems) {
+    if (!item.active || item.type !== 'expense' || item.last_logged_period === currentKey) {
+      continue
+    }
+    const amount = Number(item.amount)
+    const coveredByBudget = Boolean(item.category_id && budgetedCategoryIds.has(item.category_id))
+    if (coveredByBudget && item.category_id) {
+      dueByCategory.set(item.category_id, (dueByCategory.get(item.category_id) ?? 0) + amount)
+    } else {
+      unbudgetedDueBills += amount
+    }
+    dueBillItems.push({
+      id: item.id,
+      name: item.name,
+      amount,
+      dueDate: dueDateInPeriod(period, item.day_of_month),
+      coveredByBudget,
+    })
+  }
+  dueBillItems.sort((a, b) => a.dueDate.localeCompare(b.dueDate))
+
   const budgetTotal = periodBudgets.reduce((sum, budget) => sum + Number(budget.amount), 0)
-  const budgetedCommitment = periodBudgets.reduce(
-    (sum, budget) =>
-      sum + Math.max(Number(budget.amount), spentByCategory.get(budget.category_id ?? '') ?? 0),
-    0,
-  )
-  const budgetOverspend = budgetedCommitment - budgetTotal
+  let actualBudgetCommitment = 0
+  let dueBillBudgetExcess = 0
+
+  for (const budget of periodBudgets) {
+    const budgetAmount = Number(budget.amount)
+    const spent = spentByCategory.get(budget.category_id ?? '') ?? 0
+    const due = dueByCategory.get(budget.category_id ?? '') ?? 0
+    const committedSpent = Math.max(budgetAmount, spent)
+    const committedWithDue = Math.max(budgetAmount, spent + due)
+    actualBudgetCommitment += committedSpent
+    dueBillBudgetExcess += committedWithDue - committedSpent
+  }
+
+  const budgetOverspend = actualBudgetCommitment - budgetTotal
+  const dueBills = unbudgetedDueBills + dueBillBudgetExcess
+  const dueBillsTotal = dueBillItems.reduce((sum, item) => sum + item.amount, 0)
+  const dueBillsCoveredByBudget = dueBillsTotal - dueBills
 
   const periodSavings = contributions
     .filter((contribution) => contribution.date >= period.start && contribution.date <= cutoff)
     .reduce((sum, contribution) => sum + Number(contribution.amount), 0)
 
   return {
-    amount: income - budgetedCommitment - outsideBudgetExpense - periodSavings,
+    amount: income - actualBudgetCommitment - outsideBudgetExpense - dueBills - periodSavings,
     income,
     outsideBudgetExpense,
     budgetTotal,
     budgetOverspend,
-    budgetedCommitment,
+    budgetedCommitment: actualBudgetCommitment,
+    dueBills,
+    dueBillsTotal,
+    dueBillsCoveredByBudget,
+    dueBillItems,
     periodSavings,
     period,
   }
@@ -77,6 +147,11 @@ export function useMoneyLeftToSave() {
   )
   const { data: budgets = [] } = useBudgets()
   const { data: contributions = [] } = useSavingsContributions()
+  const { data: recurringData } = useRecurringTransactions()
+  const recurringItems = useMemo(
+    () => (isReady ? (recurringData?.items ?? []) : []),
+    [isReady, recurringData?.items],
+  )
 
   return useMemo(
     () =>
@@ -87,7 +162,8 @@ export function useMoneyLeftToSave() {
         currentKey,
         period,
         cutoff,
+        recurringItems,
       ),
-    [transactions, budgets, contributions, currentKey, period, cutoff],
+    [transactions, budgets, contributions, currentKey, period, cutoff, recurringItems],
   )
 }

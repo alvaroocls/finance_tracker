@@ -41,6 +41,11 @@ const SavingsGoalForm = lazy(() =>
     default: m.SavingsGoalForm,
   })),
 )
+const MoneyLeftDetailModal = lazy(() =>
+  import('../components/savings/MoneyLeftDetailModal').then((m) => ({
+    default: m.MoneyLeftDetailModal,
+  })),
+)
 
 export function Savings() {
   const [goalFormOpen, setGoalFormOpen] = useState(false)
@@ -49,6 +54,7 @@ export function Savings() {
   const [editingContribution, setEditingContribution] = useState<SavingsContribution | null>(null)
   const [deletingGoal, setDeletingGoal] = useState<SavingsGoal | null>(null)
   const [deletingContribution, setDeletingContribution] = useState<SavingsContribution | null>(null)
+  const [moneyLeftDetailOpen, setMoneyLeftDetailOpen] = useState(false)
 
   const { data: goals = [], isLoading } = useSavingsGoals()
   const { data: contributions = [] } = useSavingsContributions()
@@ -117,18 +123,6 @@ export function Savings() {
     )
   }
 
-  const moneyLeftHint = [
-    `${formatCompact(moneyLeft.income)} income`,
-    `${formatCompact(moneyLeft.budgetTotal)} budgets`,
-    moneyLeft.budgetOverspend > 0 ? `${formatCompact(moneyLeft.budgetOverspend)} overspent` : null,
-    moneyLeft.outsideBudgetExpense > 0
-      ? `${formatCompact(moneyLeft.outsideBudgetExpense)} outside`
-      : null,
-    moneyLeft.periodSavings > 0 ? `${formatCompact(moneyLeft.periodSavings)} saved` : null,
-  ]
-    .filter(Boolean)
-    .join(' − ')
-
   return (
     <div>
       <PageHeader
@@ -163,12 +157,12 @@ export function Savings() {
           icon={<ArrowUpRight className="h-4 w-4" />}
         />
         <StatCard
-          label="Money left to save"
+          label="Buffer"
           value={formatIDR(moneyLeft.amount)}
           compactValue={formatCompact(moneyLeft.amount)}
-          hint={moneyLeftHint}
           icon={<PiggyBank className="h-4 w-4" />}
           tone={moneyLeft.amount < 0 ? 'expense' : 'income'}
+          onClick={() => setMoneyLeftDetailOpen(true)}
         />
       </div>
 
@@ -391,6 +385,16 @@ export function Savings() {
             : undefined
         }
       />
+
+      {moneyLeftDetailOpen && (
+        <Suspense fallback={null}>
+          <MoneyLeftDetailModal
+            open={moneyLeftDetailOpen}
+            onClose={() => setMoneyLeftDetailOpen(false)}
+            moneyLeft={moneyLeft}
+          />
+        </Suspense>
+      )}
     </div>
   )
 }

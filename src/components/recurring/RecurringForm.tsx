@@ -13,7 +13,7 @@ import { useAccounts } from '../../hooks/useAccounts'
 import { useCategories } from '../../hooks/useCategories'
 import { useSaveRecurringTransaction } from '../../hooks/useRecurring'
 import { looksLikeSalary } from '../../lib/dates'
-import { parseAmount } from '../../lib/money'
+import { formatAmountElement, formatNumber, parseAmount } from '../../lib/money'
 import { cn } from '../../lib/cn'
 import type { RecurringTransactionWithRelations, TransactionType } from '../../lib/types'
 
@@ -104,6 +104,7 @@ export function RecurringForm({ open, onClose, item }: RecurringFormProps) {
   const type = watch('type')
   const accountId = watch('account_id')
   const categoryId = watch('category_id')
+  const amountField = register('amount')
 
   useEffect(() => {
     if (!open) return
@@ -111,7 +112,7 @@ export function RecurringForm({ open, onClose, item }: RecurringFormProps) {
       reset({
         name: item.name,
         type: item.type,
-        amount: String(item.amount),
+        amount: formatNumber(Number(item.amount)),
         day_of_month: String(item.day_of_month),
         account_id: item.account_id,
         category_id: item.category_id ?? '',
@@ -215,7 +216,16 @@ export function RecurringForm({ open, onClose, item }: RecurringFormProps) {
         <div className="grid grid-cols-2 gap-3">
           <div className="space-y-1.5">
             <Label htmlFor="rec-amount">Amount</Label>
-            <Input id="rec-amount" inputMode="decimal" placeholder="0" {...register('amount')} />
+            <Input
+              id="rec-amount"
+              inputMode="decimal"
+              placeholder="0"
+              {...amountField}
+              onChange={(event) => {
+                formatAmountElement(event.currentTarget)
+                amountField.onChange(event)
+              }}
+            />
             {errors.amount && <p className="text-xs text-rose-500">{errors.amount.message}</p>}
           </div>
           <div className="space-y-1.5">

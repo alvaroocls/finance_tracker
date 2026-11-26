@@ -17,7 +17,7 @@ import { useSaveTransaction } from '../../hooks/useTransactions'
 import { getCategoryIcon } from '../../lib/categoryIcons'
 import { cn } from '../../lib/cn'
 import { isoDate, looksLikeSalary, todayISO } from '../../lib/dates'
-import { formatNumber, parseAmount } from '../../lib/money'
+import { formatAmountElement, formatNumber, parseAmount } from '../../lib/money'
 import type { Category, TransactionType, TransactionWithRelations } from '../../lib/types'
 
 const schema = z
@@ -245,10 +245,9 @@ export function TransactionForm({ open, onClose, transaction, defaultType }: Tra
   useEffect(() => {
     if (!open) return
     if (transaction) {
-      const amt = Number(transaction.amount)
       reset({
         type: transaction.type,
-        amount: Number.isInteger(amt) ? formatNumber(amt) : String(transaction.amount),
+        amount: formatNumber(Number(transaction.amount)),
         date: transaction.date,
         account_id: transaction.account_id,
         category_id: transaction.category_id ?? '',
@@ -336,6 +335,8 @@ export function TransactionForm({ open, onClose, transaction, defaultType }: Tra
     const next = Math.max(0, numericAmount + delta)
     setFormattedAmount(next)
   }
+
+  const amountField = register('amount')
 
   const onSubmit = handleSubmit((values) => {
     save.mutate(
@@ -428,7 +429,11 @@ export function TransactionForm({ open, onClose, transaction, defaultType }: Tra
               inputMode="numeric"
               placeholder="0"
               className="num h-12 rounded-xl pl-11 pr-3 font-display text-2xl font-bold tracking-tight"
-              {...register('amount')}
+              {...amountField}
+              onChange={(event) => {
+                formatAmountElement(event.currentTarget)
+                amountField.onChange(event)
+              }}
             />
           </div>
           {errors.amount && <p className="text-xs text-rose-500">{errors.amount.message}</p>}

@@ -12,7 +12,7 @@ import { Select } from '../ui/Select'
 import { Textarea } from '../ui/Textarea'
 import { useAccounts } from '../../hooks/useAccounts'
 import { useSaveSavingsContribution } from '../../hooks/useSavings'
-import { parseAmount } from '../../lib/money'
+import { formatAmountElement, formatNumber, parseAmount } from '../../lib/money'
 import { todayISO } from '../../lib/dates'
 import { cn } from '../../lib/cn'
 import type { SavingsContribution, SavingsGoal } from '../../lib/types'
@@ -85,13 +85,15 @@ export function SavingsContributionForm({
     reset(
       contribution
         ? {
-            amount: String(Math.abs(Number(contribution.amount))),
+            amount: formatNumber(Math.abs(Number(contribution.amount))),
             date: contribution.date,
             note: contribution.note ?? '',
           }
         : { ...EMPTY_VALUES, date: todayISO() },
     )
   }, [open, contribution, canSyncTransfer, reset])
+
+  const amountField = register('amount')
 
   const onSubmit = handleSubmit((values) => {
     const amount = parseAmount(values.amount) * (direction === 'withdraw' ? -1 : 1)
@@ -174,7 +176,11 @@ export function SavingsContributionForm({
               inputMode="decimal"
               placeholder="0"
               autoFocus
-              {...register('amount')}
+              {...amountField}
+              onChange={(event) => {
+                formatAmountElement(event.currentTarget)
+                amountField.onChange(event)
+              }}
             />
             {errors.amount && <p className="text-xs text-rose-500">{errors.amount.message}</p>}
           </div>

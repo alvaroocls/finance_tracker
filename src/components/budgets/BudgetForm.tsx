@@ -10,7 +10,7 @@ import { Modal } from '../ui/Modal'
 import { Select } from '../ui/Select'
 import { useCategories } from '../../hooks/useCategories'
 import { useSaveBudget } from '../../hooks/useBudgets'
-import { parseAmount } from '../../lib/money'
+import { formatAmountElement, formatNumber, parseAmount } from '../../lib/money'
 import type { Budget } from '../../lib/types'
 
 const schema = z.object({
@@ -63,7 +63,7 @@ export function BudgetForm({
     if (budget) {
       reset({
         category_id: budget.category_id ?? '',
-        amount: String(budget.amount),
+        amount: formatNumber(Number(budget.amount)),
         threshold: String(budget.threshold),
       })
     } else {
@@ -72,6 +72,7 @@ export function BudgetForm({
   }, [open, budget, reset])
 
   const expenseCategories = categories.filter((category) => category.type === 'expense')
+  const amountField = register('amount')
 
   const onSubmit = handleSubmit((values) => {
     const categoryId = values.category_id
@@ -151,7 +152,11 @@ export function BudgetForm({
               id="budget-amount"
               inputMode="decimal"
               placeholder="0"
-              {...register('amount')}
+              {...amountField}
+              onChange={(event) => {
+                formatAmountElement(event.currentTarget)
+                amountField.onChange(event)
+              }}
             />
             {errors.amount && <p className="text-xs text-rose-500">{errors.amount.message}</p>}
           </div>

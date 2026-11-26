@@ -1,4 +1,5 @@
-import type { ReactNode } from 'react'
+import type { KeyboardEvent, ReactNode } from 'react'
+import { Info } from 'lucide-react'
 import { cn } from '../../lib/cn'
 import { Card } from './Card'
 
@@ -12,6 +13,7 @@ interface StatCardProps {
   emphasis?: boolean
   className?: string
   valueClassName?: string
+  onClick?: () => void
 }
 
 export function StatCard({
@@ -24,11 +26,27 @@ export function StatCard({
   emphasis = false,
   className,
   valueClassName,
+  onClick,
 }: StatCardProps) {
+  const handleKeyDown = onClick
+    ? (event: KeyboardEvent<HTMLDivElement>) => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault()
+          onClick()
+        }
+      }
+    : undefined
+
   return (
     <Card
+      role={onClick ? 'button' : undefined}
+      tabIndex={onClick ? 0 : undefined}
+      onClick={onClick}
+      onKeyDown={handleKeyDown}
       className={cn(
         'relative min-w-0 overflow-hidden p-5',
+        onClick &&
+          'cursor-pointer transition-all hover:border-slate-300/90 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40 dark:hover:border-white/20',
         emphasis &&
           'border-transparent bg-gradient-to-br from-blue-600 via-blue-600 to-blue-700 shadow-lg shadow-blue-600/25 dark:border-transparent dark:from-blue-600 dark:via-blue-700 dark:to-blue-800',
         className,
@@ -63,12 +81,13 @@ export function StatCard({
         <div className="min-w-0">
           <p
             className={cn(
-              'text-[11px] font-semibold uppercase tracking-[0.12em]',
+              'flex items-center gap-1 text-[11px] font-semibold uppercase tracking-[0.12em]',
               icon && 'pr-11',
               emphasis ? 'text-blue-100/90' : 'text-slate-500 dark:text-slate-400',
             )}
           >
-            {label}
+            <span className="truncate">{label}</span>
+            {onClick && <Info className="h-3 w-3 shrink-0 opacity-60" aria-hidden="true" />}
           </p>
           <p
             title={value}

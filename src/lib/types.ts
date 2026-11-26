@@ -13,6 +13,17 @@ export interface Profile {
   created_at: string
 }
 
+export interface CustomPeriod {
+  id: string
+  user_id: string
+  source_key: string | null
+  start_date: string
+  end_date: string
+  label: string | null
+  created_at: string
+  updated_at: string
+}
+
 export interface Account {
   id: string
   user_id: string

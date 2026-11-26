@@ -21,6 +21,7 @@ import { Button } from '../components/ui/Button'
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/Card'
 import { EmptyState } from '../components/ui/EmptyState'
 import { PageHeader } from '../components/ui/PageHeader'
+import { PeriodPicker } from '../components/ui/PeriodPicker'
 import { Progress } from '../components/ui/Progress'
 import { StatCard } from '../components/ui/StatCard'
 import { Spinner } from '../components/ui/Spinner'
@@ -49,6 +50,11 @@ import { formatCompact, formatIDR } from '../lib/money'
 
 const DashboardCharts = lazy(() =>
   import('../components/dashboard/DashboardCharts').then((m) => ({ default: m.DashboardCharts })),
+)
+const MoneyLeftDetailModal = lazy(() =>
+  import('../components/savings/MoneyLeftDetailModal').then((m) => ({
+    default: m.MoneyLeftDetailModal,
+  })),
 )
 
 const HIDDEN_AMOUNT = '••••••'
@@ -105,6 +111,8 @@ export function Dashboard() {
   const [showBalances, setShowBalances] = useState(
     () => localStorage.getItem(BALANCE_VISIBILITY_KEY) !== 'false',
   )
+  const [selectedPeriod, setSelectedPeriod] = useState('')
+  const [moneyLeftDetailOpen, setMoneyLeftDetailOpen] = useState(false)
   const [savedExcluded, setSavedExcluded] = useState<string[] | null>(readSavedExcludedCategories)
 
   useEffect(() => {
@@ -129,10 +137,11 @@ export function Dashboard() {
   const { data: contributions = [] } = useSavingsContributions()
   const { data: recurringData } = useRecurringTransactions()
   const logRecurring = useLogRecurringTransaction()
-  const { currentKey, resolve, isLoading: periodsLoading, isReady: periodsReady } =
+  const { periods, currentKey, resolve, isLoading: periodsLoading, isReady: periodsReady } =
     usePaycheckPeriods()
 
-  const period = resolve(currentKey)
+  const periodKeyValue = selectedPeriod || currentKey
+  const period = resolve(periodKeyValue)
   const cutoff = periodCutoff(period, today)
   const elapsedDays = periodDaysElapsed(period, today)
 
@@ -146,8 +155,9 @@ export function Dashboard() {
   })
 
   const needsOlderPeriod = periodsReady && period.start < initialFrom
+  const olderTo = cutoff >= period.start ? cutoff : period.start
   const { data: olderPeriodTransactions = [], isLoading: isOlderLoading } = useTransactions(
-    { from: period.start, to: cutoff },
+    { from: period.start, to: olderTo },
     { enabled: needsOlderPeriod },
   )
 
@@ -169,17 +179,23 @@ export function Dashboard() {
     [needsOlderPeriod, olderPeriodTransactions, initialTransactions, period.start, cutoff],
   )
 
+  const recurringItems = useMemo(
+    () => (periodsReady ? (recurringData?.items ?? []) : []),
+    [periodsReady, recurringData?.items],
+  )
+
   const moneyLeft = useMemo(
     () =>
       calculateMoneyLeftToSave(
         currentPeriod,
         budgets,
         contributions,
-        currentKey,
+        periodKeyValue,
         period,
         cutoff,
+        recurringItems,
       ),
-    [currentPeriod, budgets, contributions, currentKey, period, cutoff],
+    [currentPeriod, budgets, contributions, periodKeyValue, period, cutoff, recurringItems],
   )
 
   const { income, expense } = useMemo(() => {
@@ -313,7 +329,7 @@ export function Dashboard() {
 
   const allPeriodBudgets = useMemo(() => {
     return budgets
-      .filter((budget) => budget.period === currentKey && Boolean(budget.category_id))
+      .filter((budget) => budget.period === periodKeyValue && Boolean(budget.category_id))
       .map((budget) => {
         const spent = spentByCategory.get(budget.category_id ?? '') ?? 0
         const amount = Number(budget.amount)
@@ -323,7 +339,7 @@ export function Dashboard() {
         return { id: budget.id, name, spent, amount, percent, threshold: budget.threshold }
       })
       .sort((a, b) => b.percent - a.percent)
-  }, [budgets, currentKey, spentByCategory, categories])
+  }, [budgets, periodKeyValue, spentByCategory, categories])
 
   const budgetHealth = allPeriodBudgets.slice(0, 4)
   const budgetAlerts = allPeriodBudgets.filter((budget) => budget.percent >= budget.threshold)
@@ -332,40 +348,30 @@ export function Dashboard() {
   const dueRecurring = useMemo(() => {
     if (!periodsReady) return []
     return (recurringData?.items ?? [])
-      .filter((item) => item.active && item.last_logged_period !== currentKey)
+      .filter((item) => item.active && item.last_logged_period !== periodKeyValue)
       .map((item) => ({
         item,
         dueDate: dueDateInPeriod(period, item.day_of_month),
       }))
       .sort((a, b) => a.dueDate.localeCompare(b.dueDate))
-  }, [periodsReady, recurringData?.items, currentKey, period])
+  }, [periodsReady, recurringData?.items, periodKeyValue, period])
 
   const recent =
     initialTransactions.length >= 6 ? initialTransactions.slice(0, 6) : recentFallback
-
-  const moneyLeftHint = showBalances
-    ? [
-        `${formatCompact(moneyLeft.income)} income`,
-        `${formatCompact(moneyLeft.budgetTotal)} budgets`,
-        moneyLeft.budgetOverspend > 0
-          ? `${formatCompact(moneyLeft.budgetOverspend)} overspent`
-          : null,
-        moneyLeft.outsideBudgetExpense > 0
-          ? `${formatCompact(moneyLeft.outsideBudgetExpense)} outside`
-          : null,
-        moneyLeft.periodSavings > 0 ? `${formatCompact(moneyLeft.periodSavings)} saved` : null,
-      ]
-        .filter(Boolean)
-        .join(' − ')
-    : undefined
 
   return (
     <div>
       <PageHeader
         title="Dashboard"
-        description={`${period.isFallback ? 'Monthly' : 'Paycheck'} period · ${periodLabel(period)}`}
+        description={`${period.isCustom ? (period.label ? `${period.label} · ` : 'Custom period · ') : period.isFallback ? 'Monthly period · ' : 'Paycheck period · '}${periodLabel(period)}`}
         action={
           <div className="flex flex-wrap items-center gap-2">
+            <PeriodPicker
+              periods={periods}
+              value={periodKeyValue}
+              onChange={setSelectedPeriod}
+              ariaLabel="Dashboard pay period"
+            />
             <Button
               variant="outline"
               size="sm"
@@ -478,16 +484,16 @@ export function Dashboard() {
           label="Daily avg spent"
           value={money(dailyAverage)}
           compactValue={compactMoney(dailyAverage)}
-          hint={`${elapsedDays} day${elapsedDays === 1 ? '' : 's'}${excludedCategoryIds.length > 0 ? ` · excl. ${excludedCategoryIds.length}` : ' so far'}`}
+          hint={`${elapsedDays} day${elapsedDays === 1 ? '' : 's'}${excludedCategoryIds.length > 0 ? ` · excl. ${excludedCategoryIds.length}` : period.end < today ? ' total' : ' so far'}`}
           icon={<CalendarDays className="h-4 w-4" />}
         />
         <StatCard
-          label="Money left to save"
+          label="Buffer"
           value={money(moneyLeft.amount)}
           compactValue={compactMoney(moneyLeft.amount)}
-          hint={moneyLeftHint}
           icon={<PiggyBank className="h-4 w-4" />}
           tone={moneyLeft.amount < 0 ? 'expense' : 'income'}
+          onClick={() => setMoneyLeftDetailOpen(true)}
         />
       </div>
 
@@ -555,7 +561,7 @@ export function Dashboard() {
                       disabled={logRecurring.isPending}
                       onClick={() =>
                         logRecurring.mutate(
-                          { item, period, periodKey: currentKey },
+                          { item, period, periodKey: periodKeyValue },
                           {
                             onSuccess: () => toast.success(`Logged "${item.name}"`),
                             onError: (error) => toast.error(error.message),
@@ -650,6 +656,17 @@ export function Dashboard() {
           </CardContent>
         </Card>
       </div>
+
+      {moneyLeftDetailOpen && (
+        <Suspense fallback={null}>
+          <MoneyLeftDetailModal
+            open={moneyLeftDetailOpen}
+            onClose={() => setMoneyLeftDetailOpen(false)}
+            moneyLeft={moneyLeft}
+            formatAmount={money}
+          />
+        </Suspense>
+      )}
     </div>
   )
 }

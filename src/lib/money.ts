@@ -23,6 +23,73 @@ export function formatNumber(value: number | null | undefined): string {
   return numberFormatter.format(Number(value ?? 0))
 }
 
+export function formatAmountInput(
+  raw: string,
+  options?: { allowNegative?: boolean },
+): string {
+  const trimmed = raw.trim()
+  if (!trimmed) return ''
+
+  const allowNegative = Boolean(options?.allowNegative)
+  const isNegative = allowNegative && trimmed.startsWith('-')
+  const unsigned = trimmed.replace(/-/g, '')
+  const commaIndex = unsigned.indexOf(',')
+  const hasComma = commaIndex !== -1
+
+  const rawInt = hasComma ? unsigned.slice(0, commaIndex) : unsigned
+  const intDigits = rawInt.replace(/\D/g, '')
+
+  if (!intDigits) {
+    if (hasComma) {
+      const decDigits = unsigned
+        .slice(commaIndex + 1)
+        .replace(/\D/g, '')
+        .slice(0, 2)
+      return `${isNegative ? '-' : ''}0,${decDigits}`
+    }
+    return isNegative ? '-' : ''
+  }
+
+  const normalizedInt = intDigits.replace(/^0+(?=\d)/, '') || '0'
+  const formattedInt = normalizedInt.replace(/\B(?=(\d{3})+(?!\d))/g, '.')
+
+  if (!hasComma) {
+    return `${isNegative ? '-' : ''}${formattedInt}`
+  }
+
+  const decDigits = unsigned
+    .slice(commaIndex + 1)
+    .replace(/\D/g, '')
+    .slice(0, 2)
+  return `${isNegative ? '-' : ''}${formattedInt},${decDigits}`
+}
+
+export function formatAmountElement(
+  input: HTMLInputElement,
+  options?: { allowNegative?: boolean },
+): string {
+  const raw = input.value
+  const selectionStart = input.selectionStart ?? raw.length
+  const meaningfulBefore = raw.slice(0, selectionStart).replace(/[^\d,-]/g, '').length
+
+  const formatted = formatAmountInput(raw, options)
+  if (formatted !== raw) {
+    input.value = formatted
+    if (typeof document !== 'undefined' && document.activeElement === input) {
+      let nextPos = 0
+      let seen = 0
+      while (nextPos < formatted.length && seen < meaningfulBefore) {
+        if (/[\d,-]/.test(formatted[nextPos])) {
+          seen += 1
+        }
+        nextPos += 1
+      }
+      input.setSelectionRange(nextPos, nextPos)
+    }
+  }
+  return formatted
+}
+
 export function parseAmount(input: string | number): number {
   if (typeof input === 'number') return Number.isFinite(input) ? input : 0
 

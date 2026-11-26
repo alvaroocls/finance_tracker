@@ -9,7 +9,7 @@ import { Label } from '../ui/Label'
 import { Modal } from '../ui/Modal'
 import { Select } from '../ui/Select'
 import { useSaveAccount } from '../../hooks/useAccounts'
-import { parseAmount } from '../../lib/money'
+import { formatAmountElement, formatNumber, parseAmount } from '../../lib/money'
 import type { Account } from '../../lib/types'
 
 const schema = z.object({
@@ -49,13 +49,15 @@ export function AccountForm({ open, onClose, account }: AccountFormProps) {
       reset({
         name: account.name,
         type: account.type,
-        opening_balance: String(account.opening_balance),
+        opening_balance: formatNumber(Number(account.opening_balance)),
         color: account.color,
       })
     } else {
       reset(EMPTY_VALUES)
     }
   }, [open, account, reset])
+
+  const openingBalanceField = register('opening_balance')
 
   const onSubmit = handleSubmit((values) => {
     save.mutate(
@@ -127,7 +129,11 @@ export function AccountForm({ open, onClose, account }: AccountFormProps) {
             id="opening-balance"
             inputMode="decimal"
             placeholder="0"
-            {...register('opening_balance')}
+            {...openingBalanceField}
+            onChange={(event) => {
+              formatAmountElement(event.currentTarget, { allowNegative: true })
+              openingBalanceField.onChange(event)
+            }}
           />
           <p className="text-xs text-slate-400">Current balance = opening balance + transactions.</p>
         </div>

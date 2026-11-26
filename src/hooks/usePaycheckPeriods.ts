@@ -11,6 +11,7 @@ import {
   todayISO,
 } from '../lib/dates'
 import { supabase } from '../lib/supabase'
+import { useCustomPeriods } from './useCustomPeriods'
 import { useProfile } from './useProfile'
 
 interface SalaryRow {
@@ -51,26 +52,38 @@ export function usePaycheckPeriods() {
     },
   })
 
+  const {
+    data: customPeriodData,
+    isLoading: customPeriodsLoading,
+  } = useCustomPeriods()
+  const customPeriods = useMemo(
+    () => customPeriodData?.items ?? [],
+    [customPeriodData?.items],
+  )
+  const customPeriodsTableMissing = Boolean(customPeriodData?.tableMissing)
+
   const options = useMemo(() => ({ mode: cycleMode, payday }), [cycleMode, payday])
   const periods = useMemo(
-    () => periodsForSelection(salaryDates, today, 12, 1, options),
-    [salaryDates, today, options],
+    () => periodsForSelection(salaryDates, today, 12, 1, options, customPeriods),
+    [salaryDates, today, options, customPeriods],
   )
   const current = useMemo(
-    () => currentPaycheckPeriod(salaryDates, today, options),
-    [salaryDates, today, options],
+    () => currentPaycheckPeriod(salaryDates, today, options, customPeriods),
+    [salaryDates, today, options, customPeriods],
   )
   const resolve = useCallback(
-    (key: string) => periodForKey(key, salaryDates, today, options),
-    [salaryDates, today, options],
+    (key: string) => periodForKey(key, salaryDates, today, options, customPeriods),
+    [salaryDates, today, options, customPeriods],
   )
 
-  const isLoading = cycleMode === 'auto' && salaryLoading
+  const isLoading = (cycleMode === 'auto' && salaryLoading) || customPeriodsLoading
 
   return {
     cycleMode,
     payday,
     periods,
+    customPeriods,
+    customPeriodsTableMissing,
     currentKey: periodKey(current),
     hasSalary: cycleMode === 'auto' && salaryDates.length > 0,
     isLoading,

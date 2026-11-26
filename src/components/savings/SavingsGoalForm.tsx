@@ -10,7 +10,7 @@ import { Modal } from '../ui/Modal'
 import { Select } from '../ui/Select'
 import { useAccounts } from '../../hooks/useAccounts'
 import { useSaveSavingsGoal } from '../../hooks/useSavings'
-import { parseAmount } from '../../lib/money'
+import { formatAmountElement, formatNumber, parseAmount } from '../../lib/money'
 import type { SavingsGoal } from '../../lib/types'
 
 const schema = z.object({
@@ -56,7 +56,7 @@ export function SavingsGoalForm({ open, onClose, goal }: SavingsGoalFormProps) {
       goal
         ? {
             name: goal.name,
-            target_amount: String(goal.target_amount),
+            target_amount: formatNumber(Number(goal.target_amount)),
             target_date: goal.target_date ?? '',
             account_id: goal.account_id ?? '',
             color: goal.color,
@@ -64,6 +64,8 @@ export function SavingsGoalForm({ open, onClose, goal }: SavingsGoalFormProps) {
         : EMPTY_VALUES,
     )
   }, [open, goal, reset])
+
+  const targetAmountField = register('target_amount')
 
   const onSubmit = handleSubmit((values) => {
     save.mutate(
@@ -117,7 +119,11 @@ export function SavingsGoalForm({ open, onClose, goal }: SavingsGoalFormProps) {
               id="goal-target"
               inputMode="decimal"
               placeholder="0"
-              {...register('target_amount')}
+              {...targetAmountField}
+              onChange={(event) => {
+                formatAmountElement(event.currentTarget)
+                targetAmountField.onChange(event)
+              }}
             />
             {errors.target_amount && (
               <p className="text-xs text-rose-500">{errors.target_amount.message}</p>
