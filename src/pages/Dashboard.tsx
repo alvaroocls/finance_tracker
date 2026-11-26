@@ -328,6 +328,11 @@ export function Dashboard() {
         )
         .sort((a, b) => Number(b.amount) - Number(a.amount))
     }
+    if (chartDetail.kind === 'income' || chartDetail.kind === 'expense') {
+      return currentPeriod
+        .filter((tx) => tx.type === chartDetail.kind)
+        .sort((a, b) => b.date.localeCompare(a.date) || Number(b.amount) - Number(a.amount))
+    }
     return currentPeriod
       .filter(
         (tx) =>
@@ -505,6 +510,7 @@ export function Dashboard() {
           compactValue={compactMoney(income)}
           tone="income"
           icon={<ArrowDownLeft className="h-4 w-4" />}
+          onClick={() => setChartDetail({ kind: 'income' })}
         />
         <StatCard
           label="Expenses this period"
@@ -512,6 +518,7 @@ export function Dashboard() {
           compactValue={compactMoney(expense)}
           tone="expense"
           icon={<ArrowUpRight className="h-4 w-4" />}
+          onClick={() => setChartDetail({ kind: 'expense' })}
         />
         <StatCard
           label="Daily avg spent"

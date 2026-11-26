@@ -3,12 +3,15 @@ import { Button } from '../ui/Button'
 import { Modal } from '../ui/Modal'
 import { TransactionItem } from '../transactions/TransactionItem'
 import { getCategoryIcon } from '../../lib/categoryIcons'
+import { cn } from '../../lib/cn'
 import { formatDate, periodLabel, type PaycheckPeriod } from '../../lib/dates'
 import type { TransactionWithRelations } from '../../lib/types'
 
 export type ChartDetailSelection =
   | { kind: 'day'; date: string }
   | { kind: 'category'; id: string; name: string; color: string }
+  | { kind: 'income' }
+  | { kind: 'expense' }
 
 interface ChartDetailModalProps {
   open: boolean
@@ -16,11 +19,11 @@ interface ChartDetailModalProps {
   selection: ChartDetailSelection | null
   transactions: TransactionWithRelations[]
   period: PaycheckPeriod
-  totalPeriodExpense: number
-  excludedCount: number
-  hideAmount: boolean
-  money: (value: number | string) => string
-  onOpenTransactions: () => void
+  totalPeriodExpense?: number
+  excludedCount?: number
+  hideAmount?: boolean
+  money: (value: number) => string
+  onOpenTransactions?: () => void
 }
 
 export function ChartDetailModal({
@@ -29,9 +32,9 @@ export function ChartDetailModal({
   selection,
   transactions,
   period,
-  totalPeriodExpense,
-  excludedCount,
-  hideAmount,
+  totalPeriodExpense = 0,
+  excludedCount = 0,
+  hideAmount = false,
   money,
   onOpenTransactions,
 }: ChartDetailModalProps) {
@@ -43,8 +46,9 @@ export function ChartDetailModal({
       ? Math.round((total / totalPeriodExpense) * 100)
       : null
 
-  const dayCategories = (() => {
-    if (selection.kind !== 'day') return []
+  const breakdownCategoryType = selection.kind === 'income' ? 'income' : 'expense'
+  const categoryBreakdown = (() => {
+    if (selection.kind === 'category') return []
     const map = new Map<string, { name: string; color: string; amount: number }>()
     for (const tx of transactions) {
       const key = tx.category?.id ?? 'uncategorized'
@@ -59,8 +63,19 @@ export function ChartDetailModal({
     return [...map.values()].sort((a, b) => b.amount - a.amount)
   })()
 
+  const showCategoryChips =
+    selection.kind === 'day'
+      ? categoryBreakdown.length > 1
+      : selection.kind !== 'category' && categoryBreakdown.length > 0
+
   const title =
-    selection.kind === 'day' ? formatDate(selection.date) : selection.name
+    selection.kind === 'day'
+      ? formatDate(selection.date)
+      : selection.kind === 'income'
+        ? 'Income'
+        : selection.kind === 'expense'
+          ? 'Expenses'
+          : selection.name
 
   const description =
     selection.kind === 'day'
@@ -77,12 +92,16 @@ export function ChartDetailModal({
       title={title}
       description={description}
       footer={
-        <div className="flex w-full items-center justify-between gap-2">
-          <Button variant="outline" onClick={onOpenTransactions}>
-            Go to transactions <ArrowRight className="h-3.5 w-3.5" />
-          </Button>
+        onOpenTransactions ? (
+          <div className="flex w-full items-center justify-between gap-2">
+            <Button variant="outline" onClick={onOpenTransactions}>
+              Go to transactions <ArrowRight className="h-3.5 w-3.5" />
+            </Button>
+            <Button onClick={onClose}>Close</Button>
+          </div>
+        ) : (
           <Button onClick={onClose}>Close</Button>
-        </div>
+        )
       }
     >
       <div className="space-y-4">
@@ -100,15 +119,22 @@ export function ChartDetailModal({
                 {sharePercent !== null ? ` · ${sharePercent}% of period` : ''}
               </span>
             </div>
-            <span className="num shrink-0 text-base font-semibold text-rose-600 dark:text-rose-400">
+            <span
+              className={cn(
+                'num shrink-0 text-base font-semibold',
+                selection.kind === 'income'
+                  ? 'text-emerald-600 dark:text-emerald-400'
+                  : 'text-rose-600 dark:text-rose-400',
+              )}
+            >
               {money(total)}
             </span>
           </div>
 
-          {dayCategories.length > 1 && (
+          {showCategoryChips && (
             <div className="mt-2.5 flex flex-wrap gap-1.5 border-t border-slate-200/70 pt-2.5 dark:border-white/10">
-              {dayCategories.map((cat) => {
-                const CatIcon = getCategoryIcon(cat.name, 'expense')
+              {categoryBreakdown.map((cat) => {
+                const CatIcon = getCategoryIcon(cat.name, breakdownCategoryType)
                 return (
                   <span
                     key={cat.name}
@@ -131,7 +157,7 @@ export function ChartDetailModal({
 
         {transactions.length === 0 ? (
           <p className="py-6 text-center text-xs text-slate-400">
-            No matching expenses found.
+            No {selection.kind === 'income' ? 'income' : 'expense'} transactions in this period.
           </p>
         ) : (
           <div className="max-h-72 divide-y divide-slate-100 overflow-y-auto pr-1 dark:divide-white/10">

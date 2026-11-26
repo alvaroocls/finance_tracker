@@ -170,11 +170,7 @@ export function Accounts() {
         }
       />
 
-      <Card className="relative mb-5 overflow-hidden border-transparent bg-gradient-to-br from-blue-600 via-blue-600 to-blue-700 p-5 text-white shadow-lg shadow-blue-600/25 dark:border-transparent dark:from-blue-600 dark:via-blue-700 dark:to-blue-800 sm:p-6">
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -right-10 -top-16 h-48 w-48 rounded-full bg-white/15 blur-2xl"
-        />
+      <Card className="relative mb-5 overflow-hidden border-transparent bg-gradient-to-br from-blue-600 via-blue-600 to-blue-700 p-5 text-white shadow-sm ring-1 ring-inset ring-white/10 dark:border-transparent dark:from-blue-600 dark:via-blue-700 dark:to-blue-800 sm:p-6">
         <div className="relative flex flex-wrap items-end justify-between gap-4">
           <div>
             <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-blue-100/90">

@@ -48,16 +48,10 @@ export function StatCard({
         onClick &&
           'cursor-pointer transition-all hover:border-slate-300/90 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40 dark:hover:border-white/20',
         emphasis &&
-          'border-transparent bg-gradient-to-br from-blue-600 via-blue-600 to-blue-700 shadow-lg shadow-blue-600/25 dark:border-transparent dark:from-blue-600 dark:via-blue-700 dark:to-blue-800',
+          'border-transparent bg-gradient-to-br from-blue-600 via-blue-600 to-blue-700 shadow-sm ring-1 ring-inset ring-white/10 dark:border-transparent dark:from-blue-600 dark:via-blue-700 dark:to-blue-800',
         className,
       )}
     >
-      {emphasis && (
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -right-10 -top-12 h-40 w-40 rounded-full bg-white/15 blur-2xl"
-        />
-      )}
       <div className="relative">
         <div className="flex items-start justify-between gap-2">
           <p

@@ -69,9 +69,9 @@ export interface Transaction {
 
 export interface TransactionWithRelations
   extends Omit<Transaction, 'user_id' | 'created_at' | 'updated_at'> {
-  account: Pick<Account, 'id' | 'name'> | null
+  account: Pick<Account, 'id' | 'name' | 'color'> | null
   category: Pick<Category, 'id' | 'name' | 'color'> | null
-  transfer_account: Pick<Account, 'id' | 'name'> | null
+  transfer_account: Pick<Account, 'id' | 'name' | 'color'> | null
 }
 
 export interface Budget {

@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react'
+import { lazy, Suspense, useMemo, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import {
   Bar,
   BarChart,
@@ -27,10 +28,18 @@ import { formatCompact, formatIDR } from '../lib/money'
 
 const RANGE_OPTIONS = [3, 6, 12]
 
+const ChartDetailModal = lazy(() =>
+  import('../components/dashboard/ChartDetailModal').then((m) => ({
+    default: m.ChartDetailModal,
+  })),
+)
+
 export function Reports() {
+  const navigate = useNavigate()
   const { theme } = useTheme()
   const [rangeCount, setRangeCount] = useState(6)
   const [selectedFocus, setSelectedFocus] = useState('')
+  const [summaryDetail, setSummaryDetail] = useState<'income' | 'expense' | null>(null)
   const { periods, currentKey, resolve, isReady: periodsReady } = usePaycheckPeriods()
 
   const isDark = theme === 'dark'
@@ -132,6 +141,14 @@ export function Reports() {
 
   const focusTotal = categorySlices.reduce((sum, slice) => sum + slice.amount, 0)
 
+  const summaryTransactions = useMemo(
+    () =>
+      summaryDetail
+        ? transactions.filter((transaction) => transaction.type === summaryDetail)
+        : [],
+    [summaryDetail, transactions],
+  )
+
   const handleExport = () => {
     const rows: (string | number)[][] = [
       ['Date', 'Type', 'Category', 'Account', 'Destination', 'Note', 'Amount'],
@@ -183,6 +200,7 @@ export function Reports() {
           compactValue={formatCompact(totals.income)}
           tone="income"
           icon={<ArrowDownLeft className="h-4 w-4" />}
+          onClick={() => setSummaryDetail('income')}
         />
         <StatCard
           label="Expense"
@@ -190,6 +208,7 @@ export function Reports() {
           compactValue={formatCompact(totals.expense)}
           tone="expense"
           icon={<ArrowUpRight className="h-4 w-4" />}
+          onClick={() => setSummaryDetail('expense')}
         />
         <StatCard
           label="Net"
@@ -388,6 +407,23 @@ export function Reports() {
             </Card>
           </div>
         </div>
+      )}
+
+      {summaryDetail && (
+        <Suspense fallback={null}>
+          <ChartDetailModal
+            open={Boolean(summaryDetail)}
+            onClose={() => setSummaryDetail(null)}
+            selection={{ kind: summaryDetail }}
+            transactions={summaryTransactions}
+            period={{ start: rangeStart, end: rangeEnd, isFallback: false }}
+            money={formatIDR}
+            onOpenTransactions={() => {
+              setSummaryDetail(null)
+              navigate('/transactions')
+            }}
+          />
+        </Suspense>
       )}
     </div>
   )

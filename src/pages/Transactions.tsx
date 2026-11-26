@@ -58,6 +58,11 @@ const RecurringForm = lazy(() =>
     default: m.RecurringForm,
   })),
 )
+const ChartDetailModal = lazy(() =>
+  import('../components/dashboard/ChartDetailModal').then((m) => ({
+    default: m.ChartDetailModal,
+  })),
+)
 
 export function Transactions() {
   const [searchParams, setSearchParams] = useSearchParams()
@@ -69,6 +74,7 @@ export function Transactions() {
   const [formOpen, setFormOpen] = useState(false)
   const [editing, setEditing] = useState<TransactionWithRelations | null>(null)
   const [deletingTx, setDeletingTx] = useState<TransactionWithRelations | null>(null)
+  const [summaryDetail, setSummaryDetail] = useState<'income' | 'expense' | null>(null)
 
   const [recurringOpen, setRecurringOpen] = useState(false)
   const [recurringFormOpen, setRecurringFormOpen] = useState(false)
@@ -139,6 +145,14 @@ export function Transactions() {
     return { income, expense }
   }, [transactions])
 
+  const summaryTransactions = useMemo(
+    () =>
+      summaryDetail
+        ? transactions.filter((transaction) => transaction.type === summaryDetail)
+        : [],
+    [summaryDetail, transactions],
+  )
+
   const elapsedDays = periodDaysElapsed(period, todayISO())
   const dailyAverage = totals.expense / elapsedDays
 
@@ -199,6 +213,7 @@ export function Transactions() {
           compactValue={formatCompact(totals.income)}
           tone="income"
           icon={<ArrowDownLeft className="h-4 w-4" />}
+          onClick={() => setSummaryDetail('income')}
         />
         <StatCard
           label="Expense"
@@ -206,6 +221,7 @@ export function Transactions() {
           compactValue={formatCompact(totals.expense)}
           tone="expense"
           icon={<ArrowUpRight className="h-4 w-4" />}
+          onClick={() => setSummaryDetail('expense')}
         />
         <StatCard
           label="Daily avg spent"
@@ -535,6 +551,19 @@ export function Transactions() {
             : undefined
         }
       />
+
+      {summaryDetail && (
+        <Suspense fallback={null}>
+          <ChartDetailModal
+            open={Boolean(summaryDetail)}
+            onClose={() => setSummaryDetail(null)}
+            selection={{ kind: summaryDetail }}
+            transactions={summaryTransactions}
+            period={period}
+            money={formatIDR}
+          />
+        </Suspense>
+      )}
     </div>
   )
 }

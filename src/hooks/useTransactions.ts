@@ -4,7 +4,7 @@ import { requireUserId } from '../lib/auth'
 import type { TransactionType, TransactionWithRelations } from '../lib/types'
 
 const TRANSACTION_SELECT =
-  'id, account_id, category_id, type, amount, date, note, transfer_account_id, account:accounts!transactions_account_id_fkey(id, name), category:categories(id, name, color), transfer_account:accounts!transactions_transfer_account_id_fkey(id, name)'
+  'id, account_id, category_id, type, amount, date, note, transfer_account_id, account:accounts!transactions_account_id_fkey(id, name, color), category:categories(id, name, color), transfer_account:accounts!transactions_transfer_account_id_fkey(id, name, color)'
 
 export interface TransactionFilters {
   from?: string

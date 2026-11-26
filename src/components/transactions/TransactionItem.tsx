@@ -12,6 +12,35 @@ interface TransactionItemProps {
   onDelete?: (transaction: TransactionWithRelations) => void
 }
 
+function contrastTextColor(hex: string): string {
+  const clean = hex.trim().replace(/^#/, '')
+  const normalized =
+    clean.length === 3
+      ? clean
+          .split('')
+          .map((ch) => ch + ch)
+          .join('')
+      : clean
+  if (!/^[0-9a-f]{6}$/i.test(normalized)) return '#ffffff'
+  const r = Number.parseInt(normalized.slice(0, 2), 16)
+  const g = Number.parseInt(normalized.slice(2, 4), 16)
+  const b = Number.parseInt(normalized.slice(4, 6), 16)
+  const yiq = (r * 299 + g * 587 + b * 114) / 1000
+  return yiq >= 160 ? '#0f172a' : '#ffffff'
+}
+
+function AccountBadge({ name, color }: { name: string; color?: string | null }) {
+  const bg = color || '#6366f1'
+  return (
+    <span
+      className="inline-flex max-w-full shrink-0 items-center truncate rounded-md px-1.5 py-0.5 text-[11px] font-semibold leading-tight"
+      style={{ backgroundColor: bg, color: contrastTextColor(bg) }}
+    >
+      {name}
+    </span>
+  )
+}
+
 export function TransactionItem({
   transaction,
   hideAmount = false,
@@ -22,10 +51,10 @@ export function TransactionItem({
   const isTransfer = transaction.type === 'transfer'
 
   const title = isTransfer
-    ? `${transaction.account?.name ?? 'Account'} → ${transaction.transfer_account?.name ?? 'Account'}`
+    ? 'Transfer'
     : transaction.category?.name ?? (isIncome ? 'Income' : 'Expense')
 
-  const subtitle = transaction.note || transaction.account?.name || ''
+  const noteText = transaction.note?.trim() ?? ''
 
   const amountPrefix = isIncome ? '+' : isTransfer ? '' : '-'
   const amountTone = isIncome
@@ -79,12 +108,28 @@ export function TransactionItem({
         </div>
         <div className="mt-1 flex items-center justify-between gap-2 sm:mt-0.5">
           <div className="min-w-0 flex-1">
-            {subtitle && (
-              <p className="line-clamp-2 text-xs text-slate-500 dark:text-slate-400 sm:truncate">
-                {subtitle}
-              </p>
-            )}
-            <p className="text-[11px] text-slate-400 dark:text-slate-500 sm:hidden">
+            <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
+              <AccountBadge
+                name={transaction.account?.name ?? 'Account'}
+                color={transaction.account?.color}
+              />
+              {isTransfer && (
+                <>
+                  <span className="text-slate-400 dark:text-slate-500">→</span>
+                  <AccountBadge
+                    name={transaction.transfer_account?.name ?? 'Account'}
+                    color={transaction.transfer_account?.color}
+                  />
+                </>
+              )}
+              {noteText && (
+                <span className="min-w-0 break-words">
+                  <span className="mr-1.5 text-slate-400 dark:text-slate-500">-</span>
+                  {noteText}
+                </span>
+              )}
+            </div>
+            <p className="mt-0.5 text-[11px] text-slate-400 dark:text-slate-500 sm:hidden">
               {formattedDate}
             </p>
           </div>

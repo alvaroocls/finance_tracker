@@ -18,8 +18,12 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const root = document.documentElement
-    root.classList.toggle('dark', theme === 'dark')
+    const isDark = theme === 'dark'
+    root.classList.toggle('dark', isDark)
     localStorage.setItem('fin-theme', theme)
+    document
+      .querySelector('meta[name="theme-color"]')
+      ?.setAttribute('content', isDark ? '#070b14' : '#f8fafc')
   }, [theme])
 
   useEffect(() => {
