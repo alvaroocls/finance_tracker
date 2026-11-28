@@ -20,6 +20,24 @@ function supabasePreconnect(supabaseUrl?: string): Plugin {
   }
 }
 
+function pwaPrecacheManifest(): Plugin {
+  return {
+    name: 'pwa-precache-manifest',
+    generateBundle(_options, bundle) {
+      const assets = Object.keys(bundle)
+        .filter((fileName) => fileName.startsWith('assets/') && /\.(js|css)$/.test(fileName))
+        .sort()
+        .map((fileName) => `/${fileName}`)
+
+      this.emitFile({
+        type: 'asset',
+        fileName: 'precache-manifest.json',
+        source: JSON.stringify({ assets }, null, 2),
+      })
+    },
+  }
+}
+
 // https://vite.dev/config/
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, '.', 'VITE_')
@@ -29,7 +47,7 @@ export default defineConfig(({ mode }) => {
   const supabaseUrl = env.VITE_SUPABASE_URL || nodeEnv?.VITE_SUPABASE_URL
 
   return {
-    plugins: [react(), tailwindcss(), supabasePreconnect(supabaseUrl)],
+    plugins: [react(), tailwindcss(), supabasePreconnect(supabaseUrl), pwaPrecacheManifest()],
     build: {
       rollupOptions: {
         output: {

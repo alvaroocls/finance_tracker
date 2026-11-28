@@ -9,18 +9,22 @@ import {
   Moon,
   PiggyBank,
   Plus,
+  RefreshCw,
   Settings as SettingsIcon,
   Sun,
   Target,
   Wallet,
+  WifiOff,
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { format } from 'date-fns'
 import { BrandMark } from '../BrandMark'
+import { Button } from '../ui/Button'
 import { Spinner } from '../ui/Spinner'
 import { cn } from '../../lib/cn'
 import { useAuth } from '../../context/AuthContext'
 import { useTheme } from '../../context/ThemeContext'
+import { useOfflineSync } from '../../hooks/useOfflineSync'
 import { useProfile } from '../../hooks/useProfile'
 
 const TransactionForm = lazy(() =>
@@ -119,6 +123,7 @@ function MobileBottomLink({ item }: { item: NavItem }) {
 export function AppLayout() {
   const { signOut, user } = useAuth()
   const { data: profile } = useProfile()
+  const { isOnline, pendingCount, failedCount, isSyncing, syncNow, clearFailed } = useOfflineSync()
   const location = useLocation()
   const [quickAddOpen, setQuickAddOpen] = useState(false)
 
@@ -219,6 +224,52 @@ export function AppLayout() {
         </header>
 
         <main className="mx-auto w-full max-w-7xl px-4 pb-24 pt-6 sm:px-6 lg:px-8 lg:pb-12 lg:pt-8">
+          {(!isOnline || pendingCount > 0 || isSyncing) && (
+            <div
+              role="status"
+              className={cn(
+                'mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border px-3.5 py-2.5 text-xs',
+                !isOnline
+                  ? 'border-amber-200/80 bg-amber-50/90 text-amber-900 dark:border-amber-500/25 dark:bg-amber-500/10 dark:text-amber-200'
+                  : failedCount > 0
+                    ? 'border-rose-200/80 bg-rose-50/90 text-rose-900 dark:border-rose-500/25 dark:bg-rose-500/10 dark:text-rose-200'
+                    : 'border-blue-200/80 bg-blue-50/90 text-blue-900 dark:border-blue-500/25 dark:bg-blue-500/10 dark:text-blue-200',
+              )}
+            >
+              <div className="flex min-w-0 items-center gap-2">
+                {!isOnline ? (
+                  <WifiOff className="h-3.5 w-3.5 shrink-0" />
+                ) : (
+                  <RefreshCw className={cn('h-3.5 w-3.5 shrink-0', isSyncing && 'animate-spin')} />
+                )}
+                <span className="font-medium">
+                  {!isOnline
+                    ? `Offline · Viewing cached data${
+                        pendingCount > 0
+                          ? ` (${pendingCount} ${pendingCount === 1 ? 'change' : 'changes'} waiting to sync)`
+                          : ''
+                      }`
+                    : isSyncing
+                      ? `Syncing ${pendingCount} offline ${pendingCount === 1 ? 'change' : 'changes'}…`
+                      : failedCount > 0
+                        ? `${failedCount} offline ${failedCount === 1 ? 'change' : 'changes'} failed to sync`
+                        : `${pendingCount} offline ${pendingCount === 1 ? 'change' : 'changes'} waiting to sync`}
+                </span>
+              </div>
+              {isOnline && pendingCount > 0 && !isSyncing && (
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <Button size="sm" variant="outline" onClick={() => void syncNow()}>
+                    Sync now
+                  </Button>
+                  {failedCount > 0 && (
+                    <Button size="sm" variant="ghost" onClick={clearFailed}>
+                      Discard failed
+                    </Button>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
           <div key={location.pathname} className="animate-rise">
             <Suspense
               fallback={

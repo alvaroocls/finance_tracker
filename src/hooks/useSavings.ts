@@ -1,7 +1,25 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '../lib/supabase'
 import { requireUserId } from '../lib/auth'
+import {
+  applyOptimisticSavingsContributionDelete,
+  applyOptimisticSavingsContributionSave,
+  createOfflineTempId,
+  enqueueOfflineMutation,
+  executeDeleteSavingsContribution,
+  executeSaveSavingsContribution,
+  isNetworkError,
+  isOffline,
+  isOfflineTempId,
+  removePendingByTempId,
+  updatePendingByTempId,
+  type DeleteSavingsContributionInput,
+  type SavingsContributionInput,
+  type SavingsContributionSyncInput,
+} from '../lib/offlineQueue'
 import type { SavingsContribution, SavingsGoal } from '../lib/types'
+
+export type { SavingsContributionInput, SavingsContributionSyncInput }
 
 export interface SavingsGoalInput {
   id?: string
@@ -11,23 +29,6 @@ export interface SavingsGoalInput {
   account_id: string | null
   color: string
   archived?: boolean
-}
-
-export interface SavingsContributionSyncInput {
-  enabled: boolean
-  counterpartyAccountId: string
-  goalAccountId: string
-  goalName: string
-  existingTransactionId?: string | null
-}
-
-export interface SavingsContributionInput {
-  id?: string
-  goal_id: string
-  amount: number
-  date: string
-  note: string | null
-  syncTransfer?: SavingsContributionSyncInput
 }
 
 export function useSavingsGoals() {
@@ -101,78 +102,42 @@ export function useSaveSavingsContribution() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: async (payload: SavingsContributionInput) => {
-      const userId = await requireUserId()
-      const { id, syncTransfer, ...fields } = payload
-      let transactionId: string | null | undefined
-
-      if (syncTransfer?.enabled) {
-        const isDeposit = fields.amount > 0
-        const transferPayload = {
-          type: 'transfer' as const,
-          amount: Math.abs(fields.amount),
-          date: fields.date,
-          account_id: isDeposit ? syncTransfer.counterpartyAccountId : syncTransfer.goalAccountId,
-          transfer_account_id: isDeposit
-            ? syncTransfer.goalAccountId
-            : syncTransfer.counterpartyAccountId,
-          category_id: null,
-          note: fields.note || `Savings: ${syncTransfer.goalName}`,
-        }
-
-        if (syncTransfer.existingTransactionId) {
-          const { data: updatedTx, error: txUpdateError } = await supabase
-            .from('transactions')
-            .update(transferPayload)
-            .eq('id', syncTransfer.existingTransactionId)
-            .select('id')
-            .maybeSingle()
-          if (txUpdateError) throw txUpdateError
-
-          if (updatedTx?.id) {
-            transactionId = updatedTx.id
-          } else {
-            const { data: insertedTx, error: txInsertError } = await supabase
-              .from('transactions')
-              .insert({ ...transferPayload, user_id: userId })
-              .select('id')
-              .single()
-            if (txInsertError) throw txInsertError
-            transactionId = insertedTx.id
+      const queueSave = () => {
+        if (payload.id && isOfflineTempId(payload.id)) {
+          const updated = updatePendingByTempId(payload.id, (item) =>
+            item.kind === 'save_savings_contribution' ? { ...item, payload } : item,
+          )
+          if (updated) {
+            applyOptimisticSavingsContributionSave(queryClient, payload, payload.id)
+            return { queued: true as const }
           }
-        } else {
-          const { data: insertedTx, error: txInsertError } = await supabase
-            .from('transactions')
-            .insert({ ...transferPayload, user_id: userId })
-            .select('id')
-            .single()
-          if (txInsertError) throw txInsertError
-          transactionId = insertedTx.id
         }
-      } else if (syncTransfer && !syncTransfer.enabled && syncTransfer.existingTransactionId) {
-        const { error: txDeleteError } = await supabase
-          .from('transactions')
-          .delete()
-          .eq('id', syncTransfer.existingTransactionId)
-        if (txDeleteError) throw txDeleteError
-        transactionId = null
+        const tempId = payload.id ?? createOfflineTempId()
+        enqueueOfflineMutation({ kind: 'save_savings_contribution', tempId, payload })
+        applyOptimisticSavingsContributionSave(queryClient, payload, tempId)
+        return { queued: true as const }
       }
 
-      const recordFields =
-        transactionId !== undefined ? { ...fields, transaction_id: transactionId } : fields
+      if (isOffline()) {
+        return queueSave()
+      }
 
-      const { error } = id
-        ? await supabase
-            .from('savings_contributions')
-            .update(recordFields)
-            .eq('id', id)
-            .eq('user_id', userId)
-        : await supabase.from('savings_contributions').insert({ ...recordFields, user_id: userId })
-      if (error) throw error
+      try {
+        await executeSaveSavingsContribution(payload)
+        return { queued: false as const }
+      } catch (error) {
+        if (isNetworkError(error)) {
+          return queueSave()
+        }
+        throw error
+      }
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['savings_contributions'] })
-      queryClient.invalidateQueries({ queryKey: ['transactions'] })
-      queryClient.invalidateQueries({ queryKey: ['account_balances'] })
+    onSuccess: (result) => {
+      if (!result?.queued) {
+        queryClient.invalidateQueries({ queryKey: ['savings_contributions'] })
+        queryClient.invalidateQueries({ queryKey: ['transactions'] })
+        queryClient.invalidateQueries({ queryKey: ['account_balances'] })
+      }
     },
   })
 }
@@ -180,17 +145,39 @@ export function useSaveSavingsContribution() {
 export function useDeleteSavingsContribution() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: async ({ id, transactionId }: { id: string; transactionId?: string | null }) => {
-      const { error } = await supabase.from('savings_contributions').delete().eq('id', id)
-      if (error) throw error
-      if (transactionId) {
-        await supabase.from('transactions').delete().eq('id', transactionId)
+    mutationFn: async (payload: DeleteSavingsContributionInput) => {
+      if (isOfflineTempId(payload.id)) {
+        removePendingByTempId(payload.id)
+        applyOptimisticSavingsContributionDelete(queryClient, payload)
+        return { queued: false as const }
+      }
+
+      const queueDelete = () => {
+        enqueueOfflineMutation({ kind: 'delete_savings_contribution', payload })
+        applyOptimisticSavingsContributionDelete(queryClient, payload)
+        return { queued: true as const }
+      }
+
+      if (isOffline()) {
+        return queueDelete()
+      }
+
+      try {
+        await executeDeleteSavingsContribution(payload)
+        return { queued: false as const }
+      } catch (error) {
+        if (isNetworkError(error)) {
+          return queueDelete()
+        }
+        throw error
       }
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['savings_contributions'] })
-      queryClient.invalidateQueries({ queryKey: ['transactions'] })
-      queryClient.invalidateQueries({ queryKey: ['account_balances'] })
+    onSuccess: (result) => {
+      if (!result?.queued) {
+        queryClient.invalidateQueries({ queryKey: ['savings_contributions'] })
+        queryClient.invalidateQueries({ queryKey: ['transactions'] })
+        queryClient.invalidateQueries({ queryKey: ['account_balances'] })
+      }
     },
   })
 }

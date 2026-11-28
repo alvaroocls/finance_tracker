@@ -116,8 +116,12 @@ export function SavingsContributionForm({
             : undefined,
       },
       {
-        onSuccess: () => {
-          toast.success(contribution ? 'Contribution updated' : 'Savings updated')
+        onSuccess: (result) => {
+          if (result?.queued) {
+            toast.info('Saved offline — will sync when online')
+          } else {
+            toast.success(contribution ? 'Contribution updated' : 'Savings updated')
+          }
           onClose()
         },
         onError: (error) => toast.error(error.message),

@@ -114,8 +114,12 @@ export function Savings() {
     deleteContribution.mutate(
       { id: deletingContribution.id, transactionId: deletingContribution.transaction_id },
       {
-        onSuccess: () => {
-          toast.success('Contribution deleted')
+        onSuccess: (result) => {
+          if (result?.queued) {
+            toast.info('Saved offline — will sync when online')
+          } else {
+            toast.success('Contribution deleted')
+          }
           setDeletingContribution(null)
         },
         onError: (error) => toast.error(error.message),

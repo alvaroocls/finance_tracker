@@ -11,7 +11,7 @@
       ]
     },
     {
-      "source": "/(sw.js|manifest.webmanifest)",
+      "source": "/(sw.js|manifest.webmanifest|precache-manifest.json)",
       "headers": [
         {
           "key": "Cache-Control",

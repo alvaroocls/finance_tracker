@@ -1,4 +1,5 @@
 import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, Pencil, Trash2 } from 'lucide-react'
+import { Badge } from '../ui/Badge'
 import { getCategoryIcon } from '../../lib/categoryIcons'
 import { cn } from '../../lib/cn'
 import { formatIDR } from '../../lib/money'
@@ -71,6 +72,7 @@ export function TransactionItem({
 
   const amountText = hideAmount ? '••••••' : `${amountPrefix}${formatIDR(transaction.amount)}`
   const formattedDate = formatDate(transaction.date)
+  const isPendingSync = transaction.id.startsWith('offline-')
   const useCategoryStyle = !isTransfer && Boolean(transaction.category)
   const categoryColor = transaction.category?.color || '#94a3b8'
   const Icon = isTransfer
@@ -127,6 +129,11 @@ export function TransactionItem({
                   <span className="mr-1.5 text-slate-400 dark:text-slate-500">-</span>
                   {noteText}
                 </span>
+              )}
+              {isPendingSync && (
+                <Badge variant="warning" className="px-1.5 py-0 text-[10px]">
+                  Pending sync
+                </Badge>
               )}
             </div>
             <p className="mt-0.5 text-[11px] text-slate-400 dark:text-slate-500 sm:hidden">

@@ -1,15 +1,23 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '../lib/supabase'
 import { requireUserId } from '../lib/auth'
+import {
+  applyOptimisticBudgetDelete,
+  applyOptimisticBudgetSave,
+  createOfflineTempId,
+  enqueueOfflineMutation,
+  executeDeleteBudget,
+  executeSaveBudget,
+  isNetworkError,
+  isOffline,
+  isOfflineTempId,
+  removePendingByTempId,
+  updatePendingByTempId,
+  type BudgetInput,
+} from '../lib/offlineQueue'
 import type { Budget } from '../lib/types'
 
-export interface BudgetInput {
-  id?: string
-  category_id: string
-  period: string
-  amount: number
-  threshold: number
-}
+export type { BudgetInput }
 
 export interface CopyBudgetsInput {
   targetPeriod: string
@@ -35,17 +43,41 @@ export function useSaveBudget() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: async (payload: BudgetInput) => {
-      const { id, ...fields } = payload
-      if (id) {
-        const { error } = await supabase.from('budgets').update(fields).eq('id', id)
-        if (error) throw error
-        return
+      const queueSave = () => {
+        if (payload.id && isOfflineTempId(payload.id)) {
+          const updated = updatePendingByTempId(payload.id, (item) =>
+            item.kind === 'save_budget' ? { ...item, payload } : item,
+          )
+          if (updated) {
+            applyOptimisticBudgetSave(queryClient, payload, payload.id)
+            return { queued: true as const }
+          }
+        }
+        const tempId = payload.id ?? createOfflineTempId()
+        enqueueOfflineMutation({ kind: 'save_budget', tempId, payload })
+        applyOptimisticBudgetSave(queryClient, payload, tempId)
+        return { queued: true as const }
       }
-      const userId = await requireUserId()
-      const { error } = await supabase.from('budgets').insert({ ...fields, user_id: userId })
-      if (error) throw error
+
+      if (isOffline()) {
+        return queueSave()
+      }
+
+      try {
+        await executeSaveBudget(payload)
+        return { queued: false as const }
+      } catch (error) {
+        if (isNetworkError(error)) {
+          return queueSave()
+        }
+        throw error
+      }
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['budgets'] }),
+    onSuccess: (result) => {
+      if (!result?.queued) {
+        queryClient.invalidateQueries({ queryKey: ['budgets'] })
+      }
+    },
   })
 }
 
@@ -73,9 +105,36 @@ export function useDeleteBudget() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: async (id: string) => {
-      const { error } = await supabase.from('budgets').delete().eq('id', id)
-      if (error) throw error
+      if (isOfflineTempId(id)) {
+        removePendingByTempId(id)
+        applyOptimisticBudgetDelete(queryClient, id)
+        return { queued: false as const }
+      }
+
+      const queueDelete = () => {
+        enqueueOfflineMutation({ kind: 'delete_budget', payload: { id } })
+        applyOptimisticBudgetDelete(queryClient, id)
+        return { queued: true as const }
+      }
+
+      if (isOffline()) {
+        return queueDelete()
+      }
+
+      try {
+        await executeDeleteBudget(id)
+        return { queued: false as const }
+      } catch (error) {
+        if (isNetworkError(error)) {
+          return queueDelete()
+        }
+        throw error
+      }
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['budgets'] }),
+    onSuccess: (result) => {
+      if (!result?.queued) {
+        queryClient.invalidateQueries({ queryKey: ['budgets'] })
+      }
+    },
   })
 }

@@ -92,10 +92,14 @@ export function BudgetForm({
         threshold: Number(values.threshold),
       },
       {
-        onSuccess: () => {
-          toast.success(
-            budget ? 'Budget updated' : existing ? 'Budget updated' : 'Budget created',
-          )
+        onSuccess: (result) => {
+          if (result?.queued) {
+            toast.info('Saved offline — will sync when online')
+          } else {
+            toast.success(
+              budget ? 'Budget updated' : existing ? 'Budget updated' : 'Budget created',
+            )
+          }
           onClose()
         },
         onError: (error) => toast.error(error.message),

@@ -7,17 +7,26 @@ import './index.css'
 import App from './App.tsx'
 import { AuthProvider } from './context/AuthProvider'
 import { ThemeProvider } from './context/ThemeProvider'
+import { hydrateQueryCache, setupQueryCachePersistence } from './lib/offlineCache'
+import { isNetworkError } from './lib/offlineQueue'
 
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
+      networkMode: 'offlineFirst',
       staleTime: 2 * 60_000,
-      gcTime: 10 * 60_000,
+      gcTime: 24 * 60 * 60_000,
       refetchOnWindowFocus: false,
-      retry: 1,
+      retry: (failureCount, error) => !isNetworkError(error) && failureCount < 1,
+    },
+    mutations: {
+      networkMode: 'always',
     },
   },
 })
+
+hydrateQueryCache(queryClient)
+setupQueryCachePersistence(queryClient)
 
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
   window.addEventListener('load', () => {

@@ -615,7 +615,13 @@ export function Dashboard() {
                         logRecurring.mutate(
                           { item, period, periodKey: periodKeyValue },
                           {
-                            onSuccess: () => toast.success(`Logged "${item.name}"`),
+                            onSuccess: (result) => {
+                              if (result?.queued) {
+                                toast.info('Saved offline — will sync when online')
+                              } else {
+                                toast.success(`Logged "${item.name}"`)
+                              }
+                            },
                             onError: (error) => toast.error(error.message),
                           },
                         )

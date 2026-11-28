@@ -136,8 +136,12 @@ export function Budgets() {
   const confirmDelete = () => {
     if (!deleting) return
     deleteBudget.mutate(deleting.id, {
-      onSuccess: () => {
-        toast.success('Budget deleted')
+      onSuccess: (result) => {
+        if (result?.queued) {
+          toast.info('Saved offline — will sync when online')
+        } else {
+          toast.success('Budget deleted')
+        }
         setDeleting(null)
       },
       onError: (error) => toast.error(error.message),

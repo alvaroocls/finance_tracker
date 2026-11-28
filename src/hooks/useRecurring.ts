@@ -1,7 +1,15 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '../lib/supabase'
 import { requireUserId } from '../lib/auth'
-import { dueDateInPeriod, todayISO, type PaycheckPeriod } from '../lib/dates'
+import {
+  applyOptimisticRecurringLog,
+  createOfflineTempId,
+  enqueueOfflineMutation,
+  executeLogRecurring,
+  isNetworkError,
+  isOffline,
+  type LogRecurringInput,
+} from '../lib/offlineQueue'
 import type { RecurringTransactionWithRelations, TransactionType } from '../lib/types'
 
 const RECURRING_SELECT =
@@ -111,43 +119,35 @@ export function useDeleteRecurringTransaction() {
 export function useLogRecurringTransaction() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: async ({
-      item,
-      period,
-      periodKey,
-    }: {
-      item: RecurringTransactionWithRelations
-      period: PaycheckPeriod
-      periodKey: string
-    }) => {
-      const userId = await requireUserId()
-      const dueDate = dueDateInPeriod(period, item.day_of_month)
-      const today = todayISO()
-      const date = dueDate <= today ? dueDate : today
+    mutationFn: async (payload: LogRecurringInput) => {
+      const queueLog = () => {
+        const tempId = createOfflineTempId()
+        enqueueOfflineMutation({ kind: 'log_recurring', tempId, payload })
+        applyOptimisticRecurringLog(queryClient, payload, tempId)
+        return { queued: true as const }
+      }
 
-      const { error: txError } = await supabase.from('transactions').insert({
-        user_id: userId,
-        type: item.type,
-        amount: Number(item.amount),
-        date,
-        account_id: item.account_id,
-        category_id: item.type === 'transfer' ? null : item.category_id,
-        transfer_account_id: item.type === 'transfer' ? item.transfer_account_id : null,
-        note: item.note || item.name,
-      })
-      if (txError) throw txError
+      if (isOffline()) {
+        return queueLog()
+      }
 
-      const { error: recError } = await supabase
-        .from('recurring_transactions')
-        .update({ last_logged_period: periodKey })
-        .eq('id', item.id)
-      if (recError) throw recError
+      try {
+        await executeLogRecurring(payload)
+        return { queued: false as const }
+      } catch (error) {
+        if (isNetworkError(error)) {
+          return queueLog()
+        }
+        throw error
+      }
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['recurring_transactions'] })
-      queryClient.invalidateQueries({ queryKey: ['transactions'] })
-      queryClient.invalidateQueries({ queryKey: ['account_balances'] })
-      queryClient.invalidateQueries({ queryKey: ['salary_dates'] })
+    onSuccess: (result) => {
+      if (!result?.queued) {
+        queryClient.invalidateQueries({ queryKey: ['recurring_transactions'] })
+        queryClient.invalidateQueries({ queryKey: ['transactions'] })
+        queryClient.invalidateQueries({ queryKey: ['account_balances'] })
+        queryClient.invalidateQueries({ queryKey: ['salary_dates'] })
+      }
     },
   })
 }

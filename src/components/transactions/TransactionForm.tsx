@@ -17,7 +17,7 @@ import { useSaveTransaction } from '../../hooks/useTransactions'
 import { getCategoryIcon } from '../../lib/categoryIcons'
 import { cn } from '../../lib/cn'
 import { isoDate, looksLikeSalary, todayISO } from '../../lib/dates'
-import { formatAmountElement, formatNumber, parseAmount } from '../../lib/money'
+import { formatAmountElement, formatIDR, formatNumber, parseAmount } from '../../lib/money'
 import type { Category, TransactionType, TransactionWithRelations } from '../../lib/types'
 
 const schema = z
@@ -28,6 +28,8 @@ const schema = z
     account_id: z.string().min(1, 'Select an account'),
     category_id: z.string(),
     transfer_account_id: z.string(),
+    admin_fee: z.string(),
+    admin_fee_category_id: z.string(),
     note: z.string(),
   })
   .superRefine((values, ctx) => {
@@ -59,6 +61,8 @@ const EMPTY_VALUES: FormValues = {
   account_id: '',
   category_id: '',
   transfer_account_id: '',
+  admin_fee: '',
+  admin_fee_category_id: '',
   note: '',
 }
 
@@ -138,6 +142,13 @@ const AMOUNT_PRESETS: Record<TransactionType, Array<{ label: string; value: numb
     { label: '2jt', value: 2_000_000 },
   ],
 }
+
+const ADMIN_FEE_PRESETS = [
+  { label: 'Free', value: 0 },
+  { label: '1k', value: 1_000 },
+  { label: '2,5k', value: 2_500 },
+  { label: '6,5k', value: 6_500 },
+]
 
 const AMOUNT_STEPS: Record<TransactionType, Array<{ label: string; delta: number }>> = {
   expense: [
@@ -237,7 +248,25 @@ export function TransactionForm({ open, onClose, transaction, defaultType }: Tra
   const dateValue = watch('date')
   const accountId = watch('account_id')
   const categoryId = watch('category_id')
+  const transferAccountId = watch('transfer_account_id')
+  const rawAdminFee = watch('admin_fee')
+  const adminFeeCategoryId = watch('admin_fee_category_id')
   const numericAmount = parseAmount(rawAmount)
+  const numericAdminFee = parseAmount(rawAdminFee)
+
+  const expenseCategories = useMemo(
+    () => categories.filter((category) => category.type === 'expense'),
+    [categories],
+  )
+  const defaultAdminFeeCategoryId = useMemo(
+    () =>
+      expenseCategories.find((c) => /admin|fee|biaya|bank/i.test(c.name))?.id ??
+      expenseCategories.find((c) => /other/i.test(c.name))?.id ??
+      expenseCategories.find((c) => /bill|utilit/i.test(c.name))?.id ??
+      expenseCategories[0]?.id ??
+      '',
+    [expenseCategories],
+  )
 
   const today = todayISO()
   const yesterday = isoDate(addDays(new Date(), -1))
@@ -252,19 +281,37 @@ export function TransactionForm({ open, onClose, transaction, defaultType }: Tra
         account_id: transaction.account_id,
         category_id: transaction.category_id ?? '',
         transfer_account_id: transaction.transfer_account_id ?? '',
+        admin_fee: '',
+        admin_fee_category_id: '',
         note: transaction.note ?? '',
       })
     } else {
-      reset({ ...EMPTY_VALUES, type: defaultType ?? 'expense', date: todayISO() })
+      reset({
+        ...EMPTY_VALUES,
+        type: defaultType ?? 'expense',
+        date: todayISO(),
+        admin_fee_category_id: defaultAdminFeeCategoryId,
+      })
     }
-  }, [open, transaction, defaultType, reset])
+  }, [open, transaction, defaultType, defaultAdminFeeCategoryId, reset])
 
   useEffect(() => {
     if (!open || transaction) return
     if (!accountId && activeAccounts.length > 0) {
       setValue('account_id', activeAccounts[0].id)
     }
-  }, [open, transaction, activeAccounts, accountId, setValue])
+    if (!adminFeeCategoryId && defaultAdminFeeCategoryId) {
+      setValue('admin_fee_category_id', defaultAdminFeeCategoryId)
+    }
+  }, [
+    open,
+    transaction,
+    activeAccounts,
+    accountId,
+    adminFeeCategoryId,
+    defaultAdminFeeCategoryId,
+    setValue,
+  ])
 
   const filteredCategories = useMemo(() => {
     const matching = categories.filter((category) => category.type === type)
@@ -337,8 +384,25 @@ export function TransactionForm({ open, onClose, transaction, defaultType }: Tra
   }
 
   const amountField = register('amount')
+  const adminFeeField = register('admin_fee')
+
+  const setFormattedAdminFee = (value: number) => {
+    setValue('admin_fee', value <= 0 ? '' : formatNumber(value), {
+      shouldValidate: true,
+      shouldDirty: true,
+    })
+  }
+
+  const fromAccountName =
+    activeAccounts.find((account) => account.id === accountId)?.name ?? 'source account'
 
   const onSubmit = handleSubmit((values) => {
+    const adminFeeValue =
+      values.type === 'transfer' && !transaction ? parseAmount(values.admin_fee) : 0
+    const hasAdminFee = adminFeeValue > 0
+    const fromAccount = activeAccounts.find((account) => account.id === values.account_id)
+    const toAccount = activeAccounts.find((account) => account.id === values.transfer_account_id)
+
     save.mutate(
       {
         id: transaction?.id,
@@ -350,10 +414,27 @@ export function TransactionForm({ open, onClose, transaction, defaultType }: Tra
         transfer_account_id:
           values.type === 'transfer' ? values.transfer_account_id || null : null,
         note: values.note.trim() || null,
+        admin_fee: hasAdminFee ? adminFeeValue : undefined,
+        admin_fee_category_id: hasAdminFee ? values.admin_fee_category_id || null : undefined,
+        admin_fee_note: hasAdminFee
+          ? fromAccount && toAccount
+            ? `Admin fee: ${fromAccount.name} → ${toAccount.name}`
+            : 'Transfer admin fee'
+          : undefined,
       },
       {
-        onSuccess: () => {
-          toast.success(transaction ? 'Transaction updated' : 'Transaction added')
+        onSuccess: (result) => {
+          if (result?.queued) {
+            toast.info('Saved offline — will sync when online')
+          } else {
+            toast.success(
+              transaction
+                ? 'Transaction updated'
+                : hasAdminFee
+                  ? 'Transfer & admin fee added'
+                  : 'Transaction added',
+            )
+          }
           onClose()
         },
         onError: (error) => toast.error(error.message),
@@ -389,6 +470,9 @@ export function TransactionForm({ open, onClose, transaction, defaultType }: Tra
                   setValue('type', option.value)
                   setValue('category_id', '')
                   setValue('transfer_account_id', '')
+                  if (option.value !== 'transfer') {
+                    setValue('admin_fee', '')
+                  }
                 }}
                 className={cn(
                   'flex cursor-pointer items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold transition-all active:scale-[0.98]',
@@ -534,18 +618,101 @@ export function TransactionForm({ open, onClose, transaction, defaultType }: Tra
         </div>
 
         {type === 'transfer' ? (
-          <div className="space-y-1.5">
-            <Label htmlFor="transfer_account_id">To account</Label>
-            <Select id="transfer_account_id" {...register('transfer_account_id')}>
-              <option value="">Select…</option>
-              {activeAccounts.map((account) => (
-                <option key={account.id} value={account.id}>
-                  {account.name}
-                </option>
-              ))}
-            </Select>
-            {errors.transfer_account_id && (
-              <p className="text-xs text-rose-500">{errors.transfer_account_id.message}</p>
+          <div className="space-y-4">
+            <div className="space-y-1.5">
+              <Label htmlFor="transfer_account_id">To account</Label>
+              <Select id="transfer_account_id" {...register('transfer_account_id')}>
+                <option value="">Select…</option>
+                {activeAccounts.map((account) => (
+                  <option key={account.id} value={account.id}>
+                    {account.name}
+                  </option>
+                ))}
+              </Select>
+              {errors.transfer_account_id && (
+                <p className="text-xs text-rose-500">{errors.transfer_account_id.message}</p>
+              )}
+            </div>
+
+            {!transaction && (
+              <div className="space-y-2.5 rounded-2xl border border-slate-200/80 bg-slate-50/70 p-3 dark:border-white/10 dark:bg-white/[0.03]">
+                <div className="flex items-center justify-between gap-2">
+                  <Label htmlFor="admin_fee" className="mb-0">
+                    Admin fee
+                  </Label>
+                  <div className="flex flex-wrap items-center gap-1">
+                    {ADMIN_FEE_PRESETS.map((preset) => {
+                      const active = numericAdminFee === preset.value
+                      return (
+                        <button
+                          key={preset.value}
+                          type="button"
+                          onClick={() => setFormattedAdminFee(preset.value)}
+                          className={cn(
+                            'num cursor-pointer rounded-lg border px-2 py-0.5 text-[11px] font-semibold transition-all active:scale-95',
+                            active
+                              ? 'border-blue-400 bg-blue-50 text-blue-700 ring-1 ring-blue-500/20 dark:border-blue-400/60 dark:bg-blue-500/15 dark:text-blue-300'
+                              : 'border-slate-200/90 bg-white text-slate-600 hover:border-slate-300 hover:bg-slate-50 dark:border-white/10 dark:bg-white/5 dark:text-slate-300 dark:hover:bg-white/10',
+                          )}
+                        >
+                          {preset.label}
+                        </button>
+                      )
+                    })}
+                  </div>
+                </div>
+
+                <div className="relative flex items-center">
+                  <span className="pointer-events-none absolute left-3 text-xs font-semibold text-slate-400 dark:text-slate-500">
+                    Rp
+                  </span>
+                  <Input
+                    id="admin_fee"
+                    inputMode="numeric"
+                    placeholder="0 (optional)"
+                    className="num pl-9 pr-3"
+                    {...adminFeeField}
+                    onChange={(event) => {
+                      formatAmountElement(event.currentTarget)
+                      adminFeeField.onChange(event)
+                    }}
+                  />
+                </div>
+
+                {numericAdminFee > 0 && (
+                  <div className="space-y-2 pt-0.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <Label htmlFor="admin_fee_category_id" className="mb-0 shrink-0 text-xs">
+                        Fee category
+                      </Label>
+                      <Select
+                        id="admin_fee_category_id"
+                        className="h-8 max-w-52 text-xs"
+                        {...register('admin_fee_category_id')}
+                      >
+                        <option value="">Uncategorized</option>
+                        {expenseCategories.map((category) => (
+                          <option key={category.id} value={category.id}>
+                            {category.name}
+                          </option>
+                        ))}
+                      </Select>
+                    </div>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                      Total deducted from{' '}
+                      <span className="font-medium text-slate-700 dark:text-slate-200">
+                        {fromAccountName}
+                      </span>
+                      :{' '}
+                      <span className="num font-semibold text-slate-700 dark:text-slate-200">
+                        {formatIDR(numericAmount + numericAdminFee)}
+                      </span>{' '}
+                      (fee logged as an expense
+                      {transferAccountId ? '' : ' once destination is set'}).
+                    </p>
+                  </div>
+                )}
+              </div>
             )}
           </div>
         ) : (

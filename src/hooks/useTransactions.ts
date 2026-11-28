@@ -1,7 +1,22 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '../lib/supabase'
-import { requireUserId } from '../lib/auth'
+import {
+  applyOptimisticTransactionDelete,
+  applyOptimisticTransactionSave,
+  createOfflineTempId,
+  enqueueOfflineMutation,
+  executeDeleteTransaction,
+  executeSaveTransaction,
+  isNetworkError,
+  isOffline,
+  isOfflineTempId,
+  removePendingByTempId,
+  updatePendingByTempId,
+  type TransactionInput,
+} from '../lib/offlineQueue'
 import type { TransactionType, TransactionWithRelations } from '../lib/types'
+
+export type { TransactionInput }
 
 const TRANSACTION_SELECT =
   'id, account_id, category_id, type, amount, date, note, transfer_account_id, account:accounts!transactions_account_id_fkey(id, name, color), category:categories(id, name, color), transfer_account:accounts!transactions_transfer_account_id_fkey(id, name, color)'
@@ -19,17 +34,6 @@ export interface TransactionFilters {
 export interface UseTransactionsOptions {
   enabled?: boolean
   keepPrevious?: boolean
-}
-
-export interface TransactionInput {
-  id?: string
-  type: TransactionType
-  amount: number
-  date: string
-  account_id: string
-  category_id: string | null
-  transfer_account_id: string | null
-  note: string | null
 }
 
 export function useTransactions(
@@ -79,28 +83,42 @@ export function useSaveTransaction() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: async (payload: TransactionInput) => {
-      const { id, ...fields } = payload
-      const normalized = {
-        ...fields,
-        category_id: fields.type === 'transfer' ? null : fields.category_id,
-        transfer_account_id: fields.type === 'transfer' ? fields.transfer_account_id : null,
+      const queueSave = () => {
+        if (payload.id && isOfflineTempId(payload.id)) {
+          const updated = updatePendingByTempId(payload.id, (item) =>
+            item.kind === 'save_transaction' ? { ...item, payload } : item,
+          )
+          if (updated) {
+            applyOptimisticTransactionSave(queryClient, payload, payload.id)
+            return { queued: true as const }
+          }
+        }
+        const tempId = payload.id ?? createOfflineTempId()
+        enqueueOfflineMutation({ kind: 'save_transaction', tempId, payload })
+        applyOptimisticTransactionSave(queryClient, payload, tempId)
+        return { queued: true as const }
       }
 
-      if (id) {
-        const { error } = await supabase.from('transactions').update(normalized).eq('id', id)
-        if (error) throw error
-        return
+      if (isOffline()) {
+        return queueSave()
       }
-      const userId = await requireUserId()
-      const { error } = await supabase
-        .from('transactions')
-        .insert({ ...normalized, user_id: userId })
-      if (error) throw error
+
+      try {
+        await executeSaveTransaction(payload)
+        return { queued: false as const }
+      } catch (error) {
+        if (isNetworkError(error)) {
+          return queueSave()
+        }
+        throw error
+      }
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['transactions'] })
-      queryClient.invalidateQueries({ queryKey: ['account_balances'] })
-      queryClient.invalidateQueries({ queryKey: ['salary_dates'] })
+    onSuccess: (result) => {
+      if (!result?.queued) {
+        queryClient.invalidateQueries({ queryKey: ['transactions'] })
+        queryClient.invalidateQueries({ queryKey: ['account_balances'] })
+        queryClient.invalidateQueries({ queryKey: ['salary_dates'] })
+      }
     },
   })
 }
@@ -109,13 +127,38 @@ export function useDeleteTransaction() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: async (id: string) => {
-      const { error } = await supabase.from('transactions').delete().eq('id', id)
-      if (error) throw error
+      if (isOfflineTempId(id)) {
+        removePendingByTempId(id)
+        applyOptimisticTransactionDelete(queryClient, id)
+        return { queued: false as const }
+      }
+
+      const queueDelete = () => {
+        enqueueOfflineMutation({ kind: 'delete_transaction', payload: { id } })
+        applyOptimisticTransactionDelete(queryClient, id)
+        return { queued: true as const }
+      }
+
+      if (isOffline()) {
+        return queueDelete()
+      }
+
+      try {
+        await executeDeleteTransaction(id)
+        return { queued: false as const }
+      } catch (error) {
+        if (isNetworkError(error)) {
+          return queueDelete()
+        }
+        throw error
+      }
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['transactions'] })
-      queryClient.invalidateQueries({ queryKey: ['account_balances'] })
-      queryClient.invalidateQueries({ queryKey: ['salary_dates'] })
+    onSuccess: (result) => {
+      if (!result?.queued) {
+        queryClient.invalidateQueries({ queryKey: ['transactions'] })
+        queryClient.invalidateQueries({ queryKey: ['account_balances'] })
+        queryClient.invalidateQueries({ queryKey: ['salary_dates'] })
+      }
     },
   })
 }

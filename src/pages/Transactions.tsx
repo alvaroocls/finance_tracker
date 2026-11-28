@@ -175,8 +175,12 @@ export function Transactions() {
   const confirmDeleteTx = () => {
     if (!deletingTx) return
     deleteTransaction.mutate(deletingTx.id, {
-      onSuccess: () => {
-        toast.success('Transaction deleted')
+      onSuccess: (result) => {
+        if (result?.queued) {
+          toast.info('Saved offline — will sync when online')
+        } else {
+          toast.success('Transaction deleted')
+        }
         setDeletingTx(null)
       },
       onError: (error) => toast.error(error.message),
@@ -347,7 +351,13 @@ export function Transactions() {
                                 logRecurring.mutate(
                                   { item, period: currentPeriodObj, periodKey: currentKey },
                                   {
-                                    onSuccess: () => toast.success(`Logged "${item.name}"`),
+                                    onSuccess: (result) => {
+                                      if (result?.queued) {
+                                        toast.info('Saved offline — will sync when online')
+                                      } else {
+                                        toast.success(`Logged "${item.name}"`)
+                                      }
+                                    },
                                     onError: (error) => toast.error(error.message),
                                   },
                                 )
