@@ -11,12 +11,14 @@ import { PageHeader } from '../components/ui/PageHeader'
 import { Select } from '../components/ui/Select'
 import { useAuth } from '../context/AuthContext'
 import { COLOR_THEMES, useTheme } from '../context/ThemeContext'
+import { useAccounts } from '../hooks/useAccounts'
 import { useCategories, useDeleteCategory } from '../hooks/useCategories'
 import { useCustomPeriods, useDeleteCustomPeriod } from '../hooks/useCustomPeriods'
 import { useProfile, useUpdateProfile } from '../hooks/useProfile'
 import { cn } from '../lib/cn'
+import { getDefaultAccountId, setDefaultAccountId } from '../lib/defaultAccount'
 import { periodLabel, periodTotalDays, toCustomPaycheckPeriod } from '../lib/dates'
-import type { Category, CustomPeriod, CycleMode } from '../lib/types'
+import { ACCOUNT_TYPE_LABELS, type Category, type CustomPeriod, type CycleMode } from '../lib/types'
 
 const CategoryForm = lazy(() =>
   import('../components/categories/CategoryForm').then((m) => ({ default: m.CategoryForm })),
@@ -100,10 +102,17 @@ export function Settings() {
   const { theme, toggleTheme, colorTheme, setColorTheme } = useTheme()
   const { data: profile } = useProfile()
   const updateProfile = useUpdateProfile()
+  const { data: accounts = [] } = useAccounts()
   const { data: categories = [] } = useCategories()
   const deleteCategory = useDeleteCategory()
   const { data: customPeriodData } = useCustomPeriods()
   const deleteCustomPeriod = useDeleteCustomPeriod()
+
+  const activeAccounts = accounts.filter((account) => !account.archived)
+  const [defaultAccountId, setDefaultAccountIdState] = useState(getDefaultAccountId)
+  const selectedDefaultAccountId = activeAccounts.some((account) => account.id === defaultAccountId)
+    ? defaultAccountId
+    : ''
 
   const customPeriods = customPeriodData?.items ?? []
   const customPeriodsTableMissing = Boolean(customPeriodData?.tableMissing)
@@ -213,6 +222,15 @@ export function Settings() {
 
   const setTheme = (next: 'light' | 'dark') => {
     if (theme !== next) toggleTheme()
+  }
+
+  const handleDefaultAccountChange = (nextId: string) => {
+    setDefaultAccountIdState(nextId)
+    setDefaultAccountId(nextId)
+    const chosen = activeAccounts.find((account) => account.id === nextId)
+    toast.success(
+      chosen ? `Default account set to ${chosen.name}` : 'Default account reset to automatic',
+    )
   }
 
   return (
@@ -345,6 +363,35 @@ export function Settings() {
                 <LogOut className="h-4 w-4" /> Sign out
               </Button>
             </div>
+          </CardContent>
+        </Card>
+
+        <Card className="lg:col-span-2">
+          <CardHeader>
+            <CardTitle>Transactions</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-2">
+            <div className="max-w-md space-y-1.5">
+              <Label htmlFor="default-account">Default account</Label>
+              <Select
+                id="default-account"
+                value={selectedDefaultAccountId}
+                onChange={(event) => handleDefaultAccountChange(event.target.value)}
+                disabled={activeAccounts.length === 0}
+              >
+                <option value="">First active account (automatic)</option>
+                {activeAccounts.map((account) => (
+                  <option key={account.id} value={account.id}>
+                    {account.name} ({ACCOUNT_TYPE_LABELS[account.type]})
+                  </option>
+                ))}
+              </Select>
+            </div>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              {activeAccounts.length === 0
+                ? 'Add an active account in Accounts to choose a default.'
+                : 'Pre-selected when adding a new transaction on this device.'}
+            </p>
           </CardContent>
         </Card>
 

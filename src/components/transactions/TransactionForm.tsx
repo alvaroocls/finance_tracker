@@ -17,6 +17,7 @@ import { useSaveTransaction } from '../../hooks/useTransactions'
 import { getCategoryIcon } from '../../lib/categoryIcons'
 import { cn } from '../../lib/cn'
 import { isoDate, looksLikeSalary, todayISO } from '../../lib/dates'
+import { getDefaultAccountId } from '../../lib/defaultAccount'
 import { formatAmountElement, formatIDR, formatNumber, parseAmount } from '../../lib/money'
 import type { Category, TransactionType, TransactionWithRelations } from '../../lib/types'
 
@@ -298,7 +299,12 @@ export function TransactionForm({ open, onClose, transaction, defaultType }: Tra
   useEffect(() => {
     if (!open || transaction) return
     if (!accountId && activeAccounts.length > 0) {
-      setValue('account_id', activeAccounts[0].id)
+      const savedDefaultId = getDefaultAccountId()
+      const defaultAccount =
+        (savedDefaultId
+          ? activeAccounts.find((account) => account.id === savedDefaultId)
+          : undefined) ?? activeAccounts[0]
+      setValue('account_id', defaultAccount.id)
     }
     if (!adminFeeCategoryId && defaultAdminFeeCategoryId) {
       setValue('admin_fee_category_id', defaultAdminFeeCategoryId)
