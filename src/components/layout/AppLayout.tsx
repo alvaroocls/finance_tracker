@@ -10,7 +10,9 @@ import {
   PiggyBank,
   Plus,
   RefreshCw,
+  RotateCcw,
   Settings as SettingsIcon,
+  Sparkles,
   Sun,
   Target,
   Wallet,
@@ -18,6 +20,7 @@ import {
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { format } from 'date-fns'
+import { toast } from 'sonner'
 import { BrandMark } from '../BrandMark'
 import { Button } from '../ui/Button'
 import { Spinner } from '../ui/Spinner'
@@ -121,7 +124,7 @@ function MobileBottomLink({ item }: { item: NavItem }) {
 }
 
 export function AppLayout() {
-  const { signOut, user } = useAuth()
+  const { signOut, user, isDemo, resetDemo } = useAuth()
   const { data: profile } = useProfile()
   const { isOnline, pendingCount, failedCount, isSyncing, syncNow, clearFailed } = useOfflineSync()
   const location = useLocation()
@@ -224,6 +227,34 @@ export function AppLayout() {
         </header>
 
         <main className="mx-auto w-full max-w-7xl px-4 pb-24 pt-6 sm:px-6 lg:px-8 lg:pb-12 lg:pt-8">
+          {isDemo && (
+            <div
+              role="status"
+              className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-indigo-200/80 bg-indigo-50/90 px-3.5 py-2.5 text-xs text-indigo-900 dark:border-indigo-500/25 dark:bg-indigo-500/10 dark:text-indigo-200"
+            >
+              <div className="flex min-w-0 items-center gap-2">
+                <Sparkles className="h-3.5 w-3.5 shrink-0" />
+                <span className="font-medium">
+                  Demo mode · Sample data stored locally in your browser
+                </span>
+              </div>
+              <div className="flex shrink-0 items-center gap-1.5">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    resetDemo()
+                    toast.success('Demo data reset to defaults')
+                  }}
+                >
+                  <RotateCcw className="h-3.5 w-3.5" /> Reset demo
+                </Button>
+                <Button size="sm" variant="ghost" onClick={() => void signOut()}>
+                  Exit demo
+                </Button>
+              </div>
+            </div>
+          )}
           {(!isOnline || pendingCount > 0 || isSyncing) && (
             <div
               role="status"

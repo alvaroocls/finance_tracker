@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useAuth } from '../context/AuthContext'
 import { supabase } from '../lib/supabase'
 import { requireUserId } from '../lib/auth'
+import { demoGetProfile, demoUpdateProfile, isDemoMode } from '../lib/demoStore'
 import type { CycleMode, Profile } from '../lib/types'
 
 export function useProfile() {
@@ -11,6 +12,7 @@ export function useProfile() {
     enabled: Boolean(user?.id),
     staleTime: 5 * 60_000,
     queryFn: async () => {
+      if (isDemoMode()) return demoGetProfile()
       const { data, error } = await supabase
         .from('profiles')
         .select('*')
@@ -32,6 +34,10 @@ export function useUpdateProfile() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: async (payload: UpdateProfileInput) => {
+      if (isDemoMode()) {
+        demoUpdateProfile(payload)
+        return
+      }
       const userId = await requireUserId()
       const fields: Record<string, unknown> = { display_name: payload.display_name }
       if (payload.cycle_mode !== undefined) fields.cycle_mode = payload.cycle_mode

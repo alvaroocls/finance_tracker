@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
+import { isDemoMode } from '../lib/demoStore'
 import {
   getOfflineQueueSnapshot,
   isNetworkError,
@@ -26,6 +27,7 @@ export function useOfflineSync() {
   const [isSyncing, setIsSyncing] = useState(() => Boolean(syncInFlight))
 
   const syncNow = useCallback(async () => {
+    if (isDemoMode()) return
     if (syncInFlight) {
       await syncInFlight
       return

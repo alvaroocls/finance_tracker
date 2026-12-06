@@ -13,8 +13,11 @@ export interface AuthContextValue {
   session: Session | null
   user: User | null
   loading: boolean
+  isDemo: boolean
   signIn: (email: string, password: string) => Promise<AuthResult>
   signUp: (email: string, password: string) => Promise<SignUpResult>
+  signInDemo: () => void
+  resetDemo: () => void
   signOut: () => Promise<void>
 }
 

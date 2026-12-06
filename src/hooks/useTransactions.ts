@@ -1,4 +1,10 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import {
+  demoDeleteTransaction,
+  demoGetTransactions,
+  demoSaveTransaction,
+  isDemoMode,
+} from '../lib/demoStore'
 import { supabase } from '../lib/supabase'
 import {
   applyOptimisticTransactionDelete,
@@ -45,6 +51,7 @@ export function useTransactions(
     enabled: options.enabled ?? true,
     placeholderData: options.keepPrevious ? keepPreviousData : undefined,
     queryFn: async () => {
+      if (isDemoMode()) return demoGetTransactions(filters)
       let builder = supabase.from('transactions').select(TRANSACTION_SELECT)
 
       if (filters.from) builder = builder.gte('date', filters.from)
@@ -83,6 +90,10 @@ export function useSaveTransaction() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: async (payload: TransactionInput) => {
+      if (isDemoMode()) {
+        demoSaveTransaction(payload)
+        return { queued: false as const }
+      }
       const queueSave = () => {
         if (payload.id && isOfflineTempId(payload.id)) {
           const updated = updatePendingByTempId(payload.id, (item) =>
@@ -127,6 +138,10 @@ export function useDeleteTransaction() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: async (id: string) => {
+      if (isDemoMode()) {
+        demoDeleteTransaction(id)
+        return { queued: false as const }
+      }
       if (isOfflineTempId(id)) {
         removePendingByTempId(id)
         applyOptimisticTransactionDelete(queryClient, id)

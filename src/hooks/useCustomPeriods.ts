@@ -1,5 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { requireUserId } from '../lib/auth'
+import {
+  demoDeleteCustomPeriod,
+  demoGetCustomPeriods,
+  demoSaveCustomPeriod,
+  isDemoMode,
+} from '../lib/demoStore'
 import { supabase } from '../lib/supabase'
 import type { CustomPeriod } from '../lib/types'
 
@@ -74,6 +80,9 @@ export function useCustomPeriods() {
     queryKey: ['custom_periods'],
     staleTime: 5 * 60_000,
     queryFn: async () => {
+      if (isDemoMode()) {
+        return { items: demoGetCustomPeriods(), tableMissing: false }
+      }
       const { data, error } = await supabase
         .from('custom_periods')
         .select('*')
@@ -98,6 +107,7 @@ export function useSaveCustomPeriod() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: async (payload: SaveCustomPeriodInput) => {
+      if (isDemoMode()) return demoSaveCustomPeriod(payload)
       const userId = await requireUserId()
       const trimmedLabel = payload.label?.trim() ? payload.label.trim() : null
 
@@ -140,6 +150,7 @@ export function useDeleteCustomPeriod() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: async (payload: DeleteCustomPeriodInput) => {
+      if (isDemoMode()) return demoDeleteCustomPeriod(payload)
       const userId = await requireUserId()
       const { error } = await supabase.from('custom_periods').delete().eq('id', payload.id)
       if (error) throw error

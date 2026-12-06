@@ -1,4 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import {
+  demoCopyBudgets,
+  demoDeleteBudget,
+  demoGetBudgets,
+  demoSaveBudget,
+  isDemoMode,
+} from '../lib/demoStore'
 import { supabase } from '../lib/supabase'
 import { requireUserId } from '../lib/auth'
 import {
@@ -29,6 +36,7 @@ export function useBudgets() {
     queryKey: ['budgets'],
     staleTime: 5 * 60_000,
     queryFn: async () => {
+      if (isDemoMode()) return demoGetBudgets()
       const { data, error } = await supabase
         .from('budgets')
         .select('*')
@@ -43,6 +51,10 @@ export function useSaveBudget() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: async (payload: BudgetInput) => {
+      if (isDemoMode()) {
+        demoSaveBudget(payload)
+        return { queued: false as const }
+      }
       const queueSave = () => {
         if (payload.id && isOfflineTempId(payload.id)) {
           const updated = updatePendingByTempId(payload.id, (item) =>
@@ -86,6 +98,10 @@ export function useCopyBudgets() {
   return useMutation({
     mutationFn: async ({ targetPeriod, items }: CopyBudgetsInput) => {
       if (items.length === 0) return
+      if (isDemoMode()) {
+        demoCopyBudgets({ targetPeriod, items })
+        return
+      }
       const userId = await requireUserId()
       const rows = items.map((item) => ({
         user_id: userId,
@@ -105,6 +121,10 @@ export function useDeleteBudget() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: async (id: string) => {
+      if (isDemoMode()) {
+        demoDeleteBudget(id)
+        return { queued: false as const }
+      }
       if (isOfflineTempId(id)) {
         removePendingByTempId(id)
         applyOptimisticBudgetDelete(queryClient, id)

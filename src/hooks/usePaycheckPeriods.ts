@@ -10,6 +10,7 @@ import {
   periodsForSelection,
   todayISO,
 } from '../lib/dates'
+import { demoGetSalaryDates, isDemoMode } from '../lib/demoStore'
 import { supabase } from '../lib/supabase'
 import { useCustomPeriods } from './useCustomPeriods'
 import { useProfile } from './useProfile'
@@ -34,6 +35,7 @@ export function usePaycheckPeriods() {
     enabled: cycleMode === 'auto',
     staleTime: 5 * 60_000,
     queryFn: async () => {
+      if (isDemoMode()) return demoGetSalaryDates(from, to)
       const { data, error } = await supabase
         .from('transactions')
         .select('date, note, category:categories(name)')

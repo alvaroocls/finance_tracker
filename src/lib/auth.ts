@@ -1,3 +1,4 @@
+import { DEMO_USER_ID, isDemoMode } from './demoStore'
 import { supabase } from './supabase'
 
 const OFFLINE_USER_KEY = 'fin-offline-user'
@@ -34,6 +35,10 @@ export function getOfflineUser(): OfflineUserSnapshot | null {
 }
 
 export async function requireUserId(): Promise<string> {
+  if (isDemoMode()) {
+    return DEMO_USER_ID
+  }
+
   const { data: sessionData } = await supabase.auth.getSession()
   if (sessionData.session?.user?.id) {
     return sessionData.session.user.id

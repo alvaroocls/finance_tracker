@@ -1,4 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import {
+  demoDeleteRecurringTransaction,
+  demoGetRecurringTransactions,
+  demoLogRecurringTransaction,
+  demoSaveRecurringTransaction,
+  demoToggleRecurringActive,
+  isDemoMode,
+} from '../lib/demoStore'
 import { supabase } from '../lib/supabase'
 import { requireUserId } from '../lib/auth'
 import {
@@ -42,6 +50,9 @@ export function useRecurringTransactions() {
     queryKey: ['recurring_transactions'],
     staleTime: 5 * 60_000,
     queryFn: async () => {
+      if (isDemoMode()) {
+        return { items: demoGetRecurringTransactions(), tableMissing: false }
+      }
       const { data, error } = await supabase
         .from('recurring_transactions')
         .select(RECURRING_SELECT)
@@ -66,6 +77,10 @@ export function useSaveRecurringTransaction() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: async (payload: RecurringTransactionInput) => {
+      if (isDemoMode()) {
+        demoSaveRecurringTransaction(payload)
+        return
+      }
       const { id, ...fields } = payload
       const normalized = {
         ...fields,
@@ -95,6 +110,10 @@ export function useToggleRecurringActive() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: async ({ id, active }: { id: string; active: boolean }) => {
+      if (isDemoMode()) {
+        demoToggleRecurringActive(id, active)
+        return
+      }
       const { error } = await supabase
         .from('recurring_transactions')
         .update({ active })
@@ -109,6 +128,10 @@ export function useDeleteRecurringTransaction() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: async (id: string) => {
+      if (isDemoMode()) {
+        demoDeleteRecurringTransaction(id)
+        return
+      }
       const { error } = await supabase.from('recurring_transactions').delete().eq('id', id)
       if (error) throw error
     },
@@ -120,6 +143,10 @@ export function useLogRecurringTransaction() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: async (payload: LogRecurringInput) => {
+      if (isDemoMode()) {
+        demoLogRecurringTransaction(payload)
+        return { queued: false as const }
+      }
       const queueLog = () => {
         const tempId = createOfflineTempId()
         enqueueOfflineMutation({ kind: 'log_recurring', tempId, payload })

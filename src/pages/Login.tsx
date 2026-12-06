@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { Navigate, useLocation } from 'react-router-dom'
-import { AlertCircle, BarChart3, CheckCircle2, Eye, EyeOff, Target, Wallet } from 'lucide-react'
+import { AlertCircle, BarChart3, CheckCircle2, Eye, EyeOff, Sparkles, Target, Wallet } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { BrandMark } from '../components/BrandMark'
 import { Button } from '../components/ui/Button'
@@ -17,7 +17,7 @@ const HIGHLIGHTS = [
 ]
 
 export function Login() {
-  const { user, loading, signIn, signUp } = useAuth()
+  const { user, loading, signIn, signUp, signInDemo } = useAuth()
   const location = useLocation()
   const [mode, setMode] = useState<Mode>('signin')
   const [email, setEmail] = useState('')
@@ -188,6 +188,27 @@ export function Login() {
               {mode === 'signin' ? 'Sign in' : 'Create account'}
             </Button>
           </form>
+
+          <div className="my-5 flex items-center gap-3">
+            <div className="h-px flex-1 bg-slate-200/80 dark:bg-white/10" />
+            <span className="text-[11px] font-medium uppercase tracking-wider text-slate-400">
+              or
+            </span>
+            <div className="h-px flex-1 bg-slate-200/80 dark:bg-white/10" />
+          </div>
+
+          <Button
+            type="button"
+            variant="outline"
+            className="w-full"
+            onClick={() => signInDemo()}
+          >
+            <Sparkles className="h-4 w-4 text-blue-600 dark:text-blue-400" />
+            Try Demo Account
+          </Button>
+          <p className="mt-2 text-center text-[11px] text-slate-400 dark:text-slate-500">
+            Explore sample accounts, transactions, budgets, and savings locally.
+          </p>
 
           <p className="mt-6 text-center text-xs text-slate-500 dark:text-slate-400">
             {mode === 'signin' ? "Don't have an account?" : 'Already have an account?'}{' '}

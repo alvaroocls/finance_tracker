@@ -1,4 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import {
+  demoDeleteSavingsContribution,
+  demoDeleteSavingsGoal,
+  demoGetSavingsContributions,
+  demoGetSavingsGoals,
+  demoSaveSavingsContribution,
+  demoSaveSavingsGoal,
+  isDemoMode,
+} from '../lib/demoStore'
 import { supabase } from '../lib/supabase'
 import { requireUserId } from '../lib/auth'
 import {
@@ -36,6 +45,7 @@ export function useSavingsGoals() {
     queryKey: ['savings_goals'],
     staleTime: 5 * 60_000,
     queryFn: async () => {
+      if (isDemoMode()) return demoGetSavingsGoals()
       const { data, error } = await supabase
         .from('savings_goals')
         .select('*')
@@ -51,6 +61,10 @@ export function useSaveSavingsGoal() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: async (payload: SavingsGoalInput) => {
+      if (isDemoMode()) {
+        demoSaveSavingsGoal(payload)
+        return
+      }
       const userId = await requireUserId()
       const { id, ...fields } = payload
       const { error } = id
@@ -73,6 +87,10 @@ export function useDeleteSavingsGoal() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: async (id: string) => {
+      if (isDemoMode()) {
+        demoDeleteSavingsGoal(id)
+        return
+      }
       const { error } = await supabase.from('savings_goals').delete().eq('id', id)
       if (error) throw error
     },
@@ -87,6 +105,7 @@ export function useSavingsContributions() {
   return useQuery({
     queryKey: ['savings_contributions'],
     queryFn: async () => {
+      if (isDemoMode()) return demoGetSavingsContributions()
       const { data, error } = await supabase
         .from('savings_contributions')
         .select('*')
@@ -102,6 +121,10 @@ export function useSaveSavingsContribution() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: async (payload: SavingsContributionInput) => {
+      if (isDemoMode()) {
+        demoSaveSavingsContribution(payload)
+        return { queued: false as const }
+      }
       const queueSave = () => {
         if (payload.id && isOfflineTempId(payload.id)) {
           const updated = updatePendingByTempId(payload.id, (item) =>
@@ -146,6 +169,10 @@ export function useDeleteSavingsContribution() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: async (payload: DeleteSavingsContributionInput) => {
+      if (isDemoMode()) {
+        demoDeleteSavingsContribution(payload)
+        return { queued: false as const }
+      }
       if (isOfflineTempId(payload.id)) {
         removePendingByTempId(payload.id)
         applyOptimisticSavingsContributionDelete(queryClient, payload)
