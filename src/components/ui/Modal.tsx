@@ -32,7 +32,7 @@ export function Modal({ open, onClose, title, description, children, footer, cla
 
   return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/50 p-0 backdrop-blur-sm sm:items-center sm:p-4"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/35 p-0 backdrop-blur-md sm:items-center sm:p-4"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) onClose()
       }}
@@ -42,7 +42,7 @@ export function Modal({ open, onClose, title, description, children, footer, cla
         aria-modal="true"
         aria-label={title}
         className={cn(
-          'max-h-[92vh] w-full overflow-y-auto rounded-t-3xl bg-white shadow-2xl ring-1 ring-slate-900/5 dark:bg-slate-900 dark:ring-white/10 sm:max-w-lg sm:rounded-3xl',
+          'max-h-[92vh] w-full overflow-y-auto rounded-t-[28px] bg-white shadow-2xl ring-1 ring-slate-900/5 dark:bg-[#141720] dark:ring-white/10 sm:max-w-lg sm:rounded-[28px]',
           className,
         )}
       >

@@ -1,6 +1,6 @@
 {
-  "name": "Finance Tracker",
-  "short_name": "Finance",
+  "name": "Duitku",
+  "short_name": "Duitku",
   "description": "Personal finance, paycheck budgets, and savings tracker.",
   "start_url": "/",
   "scope": "/",

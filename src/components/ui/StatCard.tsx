@@ -44,22 +44,16 @@ export function StatCard({
       onClick={onClick}
       onKeyDown={handleKeyDown}
       className={cn(
-        'relative min-w-0 overflow-hidden p-3.5 sm:p-5',
+        'relative min-w-0 overflow-hidden p-4 sm:p-5',
         onClick &&
-          'cursor-pointer transition-all hover:border-slate-300/90 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40 dark:hover:border-white/20',
-        emphasis &&
-          'border-transparent bg-gradient-to-br from-blue-600 via-blue-600 to-blue-700 shadow-sm ring-1 ring-inset ring-white/10 dark:border-transparent dark:from-blue-600 dark:via-blue-700 dark:to-blue-800',
+          'cursor-pointer transition-all hover:-translate-y-0.5 hover:shadow-lift focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900/20 dark:hover:border-white/15',
+        emphasis && 'ring-1 ring-slate-900/[0.04] dark:ring-white/[0.08]',
         className,
       )}
     >
       <div className="relative">
         <div className="flex items-start justify-between gap-2">
-          <p
-            className={cn(
-              'min-w-0 text-[10px] font-semibold uppercase leading-snug tracking-[0.08em] sm:text-[11px] sm:tracking-[0.12em]',
-              emphasis ? 'text-blue-100/90' : 'text-slate-500 dark:text-slate-400',
-            )}
-          >
+          <p className="min-w-0 text-[12px] font-medium leading-snug text-slate-500 dark:text-slate-400 sm:text-[13px]">
             {label}
             {onClick && (
               <Info
@@ -71,17 +65,17 @@ export function StatCard({
           {icon && (
             <div
               className={cn(
-                'flex h-7 w-7 shrink-0 items-center justify-center rounded-lg sm:h-9 sm:w-9 sm:rounded-xl',
-                emphasis && 'bg-white/15 text-white ring-1 ring-white/20',
+                'flex h-8 w-8 shrink-0 items-center justify-center rounded-full sm:h-9 sm:w-9',
+                emphasis && 'bg-slate-950 text-white dark:bg-white dark:text-slate-950',
                 !emphasis &&
                   tone === 'income' &&
-                  'bg-emerald-50 text-emerald-600 dark:bg-emerald-500/10 dark:text-emerald-400',
+                  'bg-blue-50 text-blue-600 dark:bg-blue-500/15 dark:text-blue-400',
                 !emphasis &&
                   tone === 'expense' &&
-                  'bg-rose-50 text-rose-600 dark:bg-rose-500/10 dark:text-rose-400',
+                  'bg-rose-50 text-rose-600 dark:bg-rose-500/15 dark:text-rose-400',
                 !emphasis &&
                   tone === 'default' &&
-                  'bg-slate-100 text-slate-500 dark:bg-white/10 dark:text-slate-300',
+                  'bg-slate-100 text-slate-600 dark:bg-white/10 dark:text-slate-300',
               )}
             >
               {icon}
@@ -92,14 +86,14 @@ export function StatCard({
           <p
             title={value}
             className={cn(
-              'num mt-2 truncate font-display text-base font-semibold tracking-tight sm:text-xl xl:text-2xl',
+              'num mt-2 truncate font-display text-lg font-bold tracking-tight sm:text-xl xl:text-2xl',
               emphasis
-                ? 'text-white'
+                ? 'text-slate-950 dark:text-white'
                 : tone === 'income'
-                  ? 'text-emerald-600 dark:text-emerald-400'
+                  ? 'text-blue-600 dark:text-blue-400'
                   : tone === 'expense'
                     ? 'text-rose-600 dark:text-rose-400'
-                    : 'text-slate-900 dark:text-white',
+                    : 'text-slate-950 dark:text-white',
               valueClassName,
             )}
           >
@@ -113,14 +107,7 @@ export function StatCard({
             )}
           </p>
           {hint && (
-            <p
-              className={cn(
-                'mt-1 text-xs',
-                emphasis ? 'text-blue-100/70' : 'text-slate-400 dark:text-slate-500',
-              )}
-            >
-              {hint}
-            </p>
+            <p className="mt-1 text-xs text-slate-400 dark:text-slate-500">{hint}</p>
           )}
         </div>
       </div>

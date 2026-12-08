@@ -3,10 +3,12 @@ import { NavLink, Outlet, useLocation } from 'react-router-dom'
 import {
   ArrowLeftRight,
   BarChart3,
+  CalendarClock,
   CalendarDays,
-  LayoutDashboard,
+  CreditCard,
   LogOut,
   Moon,
+  PieChart,
   PiggyBank,
   Plus,
   RefreshCw,
@@ -15,7 +17,6 @@ import {
   Sparkles,
   Sun,
   Target,
-  Wallet,
   WifiOff,
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
@@ -42,9 +43,10 @@ interface NavItem {
 }
 
 const DESKTOP_NAV_ITEMS: NavItem[] = [
-  { to: '/', label: 'Dashboard', icon: LayoutDashboard, end: true },
+  { to: '/', label: 'Dashboard', icon: PieChart, end: true },
+  { to: '/accounts', label: 'Accounts', icon: CreditCard },
   { to: '/transactions', label: 'Transactions', icon: ArrowLeftRight },
-  { to: '/accounts', label: 'Accounts', icon: Wallet },
+  { to: '/bills', label: 'Bills', icon: CalendarClock },
   { to: '/budgets', label: 'Budgets', icon: Target },
   { to: '/savings', label: 'Savings', icon: PiggyBank },
   { to: '/reports', label: 'Reports', icon: BarChart3 },
@@ -52,7 +54,8 @@ const DESKTOP_NAV_ITEMS: NavItem[] = [
 ]
 
 const MOBILE_HEADER_ITEMS: NavItem[] = [
-  { to: '/accounts', label: 'Accounts', icon: Wallet },
+  { to: '/accounts', label: 'Accounts', icon: CreditCard },
+  { to: '/bills', label: 'Bills', icon: CalendarClock },
   { to: '/reports', label: 'Reports', icon: BarChart3 },
   { to: '/settings', label: 'Settings', icon: SettingsIcon },
 ]
@@ -60,12 +63,12 @@ const MOBILE_HEADER_ITEMS: NavItem[] = [
 function Brand({ compact = false }: { compact?: boolean }) {
   return (
     <div className="flex items-center gap-2.5">
-      <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-blue-500 to-blue-600 text-white shadow-lg shadow-blue-600/30">
-        <BrandMark className="h-[18px] w-[18px]" />
+      <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-white shadow-xs ring-1 ring-slate-900/[0.06] dark:bg-white/[0.10] dark:ring-white/15">
+        <BrandMark className="h-7 w-7" />
       </div>
       <div className="leading-tight">
-        <p className="whitespace-nowrap font-display text-sm font-bold tracking-tight text-slate-900 dark:text-slate-100">
-          Finance Tracker
+        <p className="whitespace-nowrap font-display text-sm font-bold tracking-tight text-slate-950 dark:text-slate-100">
+          Duitku
         </p>
         {!compact && (
           <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-400 dark:text-slate-500">
@@ -77,13 +80,16 @@ function Brand({ compact = false }: { compact?: boolean }) {
   )
 }
 
-function ThemeToggle() {
+function ThemeToggle({ className }: { className?: string }) {
   const { theme, toggleTheme } = useTheme()
   return (
     <button
       type="button"
       onClick={toggleTheme}
-      className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl border border-transparent text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-700 dark:text-slate-400 dark:hover:bg-white/10 dark:hover:text-slate-200"
+      className={cn(
+        'glass-pill flex h-9 w-9 cursor-pointer items-center justify-center rounded-full text-slate-600 transition-colors hover:text-slate-950 dark:text-slate-300 dark:hover:text-white',
+        className,
+      )}
       aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
       title={theme === 'dark' ? 'Light mode' : 'Dark mode'}
     >
@@ -101,7 +107,7 @@ function MobileBottomLink({ item }: { item: NavItem }) {
         cn(
           'flex flex-col items-center gap-1 py-2 text-[10px] font-medium transition-colors',
           isActive
-            ? 'text-blue-600 dark:text-blue-400'
+            ? 'font-semibold text-slate-950 dark:text-white'
             : 'text-slate-400 hover:text-slate-600 dark:text-slate-500 dark:hover:text-slate-300',
         )
       }
@@ -111,7 +117,7 @@ function MobileBottomLink({ item }: { item: NavItem }) {
           <span
             className={cn(
               'flex h-7 w-11 items-center justify-center rounded-full transition-colors',
-              isActive && 'bg-blue-50 dark:bg-blue-500/15',
+              isActive && 'bg-slate-950/[0.07] dark:bg-white/12',
             )}
           >
             <item.icon className="h-5 w-5" />
@@ -141,7 +147,7 @@ export function AppLayout() {
 
   return (
     <div className="min-h-screen">
-      <aside className="fixed inset-y-0 left-0 hidden w-64 flex-col border-r border-slate-200/70 bg-white/70 px-3 py-5 backdrop-blur-md dark:border-white/10 dark:bg-slate-950/40 lg:flex">
+      <aside className="fixed inset-y-0 left-0 hidden w-64 flex-col border-r border-slate-900/[0.05] bg-white/75 px-3 py-5 backdrop-blur-xl dark:border-white/[0.07] dark:bg-[#11131b]/80 lg:flex">
         <div className="px-2">
           <Brand />
         </div>
@@ -154,10 +160,10 @@ export function AppLayout() {
               end={item.end}
               className={({ isActive }) =>
                 cn(
-                  'group relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-all duration-200',
+                  'group relative flex items-center gap-3 rounded-2xl px-3.5 py-2.5 text-sm font-medium transition-all duration-200',
                   isActive
-                    ? 'bg-blue-50 text-blue-700 ring-1 ring-inset ring-blue-600/15 dark:bg-blue-500/10 dark:text-blue-300 dark:ring-blue-400/20'
-                    : 'text-slate-600 hover:bg-slate-100/80 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-white/5 dark:hover:text-slate-100',
+                    ? 'bg-slate-950/[0.07] font-semibold text-slate-950 dark:bg-white/10 dark:text-white'
+                    : 'text-slate-600 hover:bg-slate-900/[0.04] hover:text-slate-950 dark:text-slate-400 dark:hover:bg-white/5 dark:hover:text-slate-100',
                 )
               }
             >
@@ -167,13 +173,13 @@ export function AppLayout() {
           ))}
         </nav>
 
-        <div className="mt-3 rounded-2xl border border-slate-200/80 bg-white/70 p-3 dark:border-white/10 dark:bg-white/5">
+        <div className="mt-3 rounded-[20px] border border-slate-900/[0.05] bg-white/80 p-3 shadow-xs dark:border-white/[0.08] dark:bg-white/[0.04]">
           <div className="flex items-center gap-3">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-blue-500 to-blue-600 text-xs font-semibold text-white shadow-sm shadow-blue-600/30">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-slate-950 text-xs font-semibold text-white dark:bg-white dark:text-slate-950">
               {initials}
             </div>
             <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-medium text-slate-900 dark:text-slate-100">
+              <p className="truncate text-sm font-semibold text-slate-950 dark:text-slate-100">
                 {label}
               </p>
               <p className="truncate text-[11px] text-slate-400 dark:text-slate-500">
@@ -183,7 +189,7 @@ export function AppLayout() {
             <button
               type="button"
               onClick={() => signOut()}
-              className="cursor-pointer rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-white/10 dark:hover:text-slate-200"
+              className="cursor-pointer rounded-full p-1.5 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-white/10 dark:hover:text-slate-200"
               aria-label="Sign out"
             >
               <LogOut className="h-4 w-4" />
@@ -193,11 +199,11 @@ export function AppLayout() {
       </aside>
 
       <div className="lg:pl-64">
-        <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-3 border-b border-slate-200/70 bg-white/95 px-4 dark:border-white/10 dark:bg-[#070b14]/95 sm:px-6 lg:bg-white/80 lg:backdrop-blur-md lg:dark:bg-[#070b14]/80">
+        <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-2 border-b border-slate-900/[0.06] bg-white/90 px-3.5 backdrop-blur-xl dark:border-white/[0.08] dark:bg-[#11131b]/90 sm:px-6 lg:border-b-0 lg:bg-[#f3f5f8]/75 lg:px-8 lg:dark:bg-[#0b0d12]/75">
           <div className="lg:hidden">
             <Brand compact />
           </div>
-          <div className="hidden items-center gap-2 text-sm text-slate-500 dark:text-slate-400 lg:flex">
+          <div className="hidden items-center gap-2 text-sm font-medium text-slate-500 dark:text-slate-400 lg:flex">
             <CalendarDays className="h-4 w-4" />
             {format(new Date(), 'EEEE, d MMMM')}
           </div>
@@ -211,10 +217,10 @@ export function AppLayout() {
                   title={item.label}
                   className={({ isActive }) =>
                     cn(
-                      'flex h-9 w-9 items-center justify-center rounded-xl transition-colors',
+                      'flex h-8 w-8 items-center justify-center rounded-full transition-colors sm:h-9 sm:w-9',
                       isActive
-                        ? 'bg-blue-50 text-blue-600 dark:bg-blue-500/15 dark:text-blue-400'
-                        : 'text-slate-500 hover:bg-slate-100 hover:text-slate-700 dark:text-slate-400 dark:hover:bg-white/10 dark:hover:text-slate-200',
+                        ? 'bg-slate-950 text-white dark:bg-white dark:text-slate-950'
+                        : 'text-slate-500 hover:bg-slate-900/5 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-white/10 dark:hover:text-white',
                     )
                   }
                 >
@@ -222,15 +228,15 @@ export function AppLayout() {
                 </NavLink>
               ))}
             </div>
-            <ThemeToggle />
+            <ThemeToggle className="h-8 w-8 sm:h-9 sm:w-9" />
           </div>
         </header>
 
-        <main className="mx-auto w-full max-w-7xl px-4 pb-24 pt-6 sm:px-6 lg:px-8 lg:pb-12 lg:pt-8">
+        <main className="mx-auto w-full max-w-7xl px-4 pb-24 pt-5 sm:px-6 lg:px-8 lg:pb-12 lg:pt-6">
           {isDemo && (
             <div
               role="status"
-              className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-indigo-200/80 bg-indigo-50/90 px-3.5 py-2.5 text-xs text-indigo-900 dark:border-indigo-500/25 dark:bg-indigo-500/10 dark:text-indigo-200"
+              className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-[20px] border border-indigo-200/60 bg-indigo-50/85 px-4 py-2.5 text-xs text-indigo-900 dark:border-indigo-500/25 dark:bg-indigo-500/10 dark:text-indigo-200"
             >
               <div className="flex min-w-0 items-center gap-2">
                 <Sparkles className="h-3.5 w-3.5 shrink-0" />
@@ -259,7 +265,7 @@ export function AppLayout() {
             <div
               role="status"
               className={cn(
-                'mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border px-3.5 py-2.5 text-xs',
+                'mb-4 flex flex-wrap items-center justify-between gap-2 rounded-[20px] border px-4 py-2.5 text-xs',
                 !isOnline
                   ? 'border-amber-200/80 bg-amber-50/90 text-amber-900 dark:border-amber-500/25 dark:bg-amber-500/10 dark:text-amber-200'
                   : failedCount > 0
@@ -315,22 +321,25 @@ export function AppLayout() {
         </main>
       </div>
 
-      <nav className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 items-center border-t border-slate-200/70 bg-white/95 pb-[env(safe-area-inset-bottom)] dark:border-white/10 dark:bg-[#070b14]/95 lg:hidden">
+      <nav
+        aria-label="Mobile navigation"
+        className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 items-center border-t border-slate-900/[0.06] bg-white/92 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl dark:border-white/[0.08] dark:bg-[#11131b]/92 lg:hidden"
+      >
         <MobileBottomLink item={DESKTOP_NAV_ITEMS[0]} />
-        <MobileBottomLink item={DESKTOP_NAV_ITEMS[1]} />
+        <MobileBottomLink item={DESKTOP_NAV_ITEMS[2]} />
         <div className="flex items-center justify-center py-1">
           <button
             type="button"
             onClick={() => setQuickAddOpen(true)}
             aria-label="Add transaction"
             title="Add transaction"
-            className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-2xl bg-gradient-to-br from-blue-500 to-blue-600 text-white shadow-lg shadow-blue-600/30 transition-transform active:scale-95"
+            className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-full bg-slate-950 text-white shadow-md transition-transform active:scale-95 dark:bg-white dark:text-slate-950"
           >
             <Plus className="h-5 w-5" />
           </button>
         </div>
-        <MobileBottomLink item={DESKTOP_NAV_ITEMS[3]} />
         <MobileBottomLink item={DESKTOP_NAV_ITEMS[4]} />
+        <MobileBottomLink item={DESKTOP_NAV_ITEMS[5]} />
       </nav>
 
       {quickAddOpen && (

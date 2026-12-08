@@ -63,24 +63,24 @@ export function Login() {
 
   return (
     <div className="flex min-h-screen items-center justify-center p-4 sm:p-6">
-      <div className="grid w-full max-w-4xl overflow-hidden rounded-3xl border border-white/60 bg-white/80 shadow-2xl shadow-slate-900/10 backdrop-blur-xl dark:border-white/10 dark:bg-slate-900/70 lg:min-h-[560px] lg:grid-cols-2">
-        <div className="relative hidden flex-col justify-between overflow-hidden bg-gradient-to-br from-blue-600 via-blue-600 to-blue-700 p-8 text-white lg:flex">
+      <div className="grid w-full max-w-4xl overflow-hidden rounded-[28px] border border-slate-900/[0.05] bg-white shadow-lift dark:border-white/[0.08] dark:bg-[#141720] lg:min-h-[560px] lg:grid-cols-2">
+        <div className="relative hidden flex-col justify-between overflow-hidden bg-gradient-to-br from-slate-900 via-slate-950 to-[#090d16] p-8 text-white lg:flex">
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute -right-16 -top-16 h-64 w-64 rounded-full bg-white/10 blur-2xl"
+            className="pointer-events-none absolute -right-16 -top-16 h-64 w-64 rounded-full bg-white/[0.06] blur-2xl"
           />
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute -bottom-24 -left-16 h-64 w-64 rounded-full bg-blue-400/20 blur-3xl"
+            className="pointer-events-none absolute -bottom-24 -left-16 h-64 w-64 rounded-full bg-white/[0.04] blur-3xl"
           />
 
           <div className="relative flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/15 ring-1 ring-white/25">
-              <BrandMark className="h-[18px] w-[18px]" />
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-white shadow-sm">
+              <BrandMark className="h-7 w-7" />
             </div>
             <div className="leading-tight">
-              <p className="font-display text-sm font-bold tracking-tight">Finance Tracker</p>
-              <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-blue-100/70">
+              <p className="font-display text-sm font-bold tracking-tight">Duitku</p>
+              <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-400">
                 Personal
               </p>
             </div>
@@ -92,13 +92,13 @@ export function Login() {
               <br />
               in focus.
             </p>
-            <p className="mt-3 max-w-xs text-sm leading-relaxed text-blue-100/80">
+            <p className="mt-3 max-w-xs text-sm leading-relaxed text-slate-300/85">
               Track balances, plan budgets and understand your spending without the spreadsheets.
             </p>
             <ul className="mt-8 space-y-3">
               {HIGHLIGHTS.map((item) => (
-                <li key={item.text} className="flex items-center gap-3 text-sm text-blue-50/90">
-                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white/10 ring-1 ring-white/15">
+                <li key={item.text} className="flex items-center gap-3 text-sm text-slate-200/90">
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-white/10 ring-1 ring-white/15">
                     <item.icon className="h-4 w-4" />
                   </span>
                   {item.text}
@@ -107,18 +107,18 @@ export function Login() {
             </ul>
           </div>
 
-          <p className="relative text-xs text-blue-100/60">
+          <p className="relative text-xs text-slate-400">
             Private by design. Your data stays yours.
           </p>
         </div>
 
         <div className="min-w-0 p-6 sm:p-8">
           <div className="mb-6 flex items-center gap-2.5 lg:hidden">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-blue-500 to-blue-600 text-white shadow-lg shadow-blue-600/30">
-              <BrandMark className="h-[18px] w-[18px]" />
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-white shadow-xs ring-1 ring-slate-900/[0.06] dark:bg-white/[0.10] dark:ring-white/15">
+              <BrandMark className="h-7 w-7" />
             </div>
             <p className="font-display text-sm font-bold tracking-tight text-slate-900 dark:text-slate-100">
-              Finance Tracker
+              Duitku
             </p>
           </div>
 

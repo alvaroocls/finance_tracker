@@ -229,7 +229,7 @@ export function Reports() {
               <CardTitle>Income vs expense</CardTitle>
               <div className="flex items-center gap-3 text-[11px] font-medium text-slate-500 dark:text-slate-400">
                 <span className="flex items-center gap-1.5">
-                  <span className="h-2 w-2 rounded-full bg-emerald-500" /> Income
+                  <span className="h-2 w-2 rounded-full bg-blue-600" /> Income
                 </span>
                 <span className="flex items-center gap-1.5">
                   <span className="h-2 w-2 rounded-full bg-rose-500" /> Expense
@@ -274,8 +274,8 @@ export function Reports() {
                           fill: isDark ? 'rgba(148,163,184,0.08)' : 'rgba(148,163,184,0.1)',
                         }}
                       />
-                      <Bar dataKey="Income" fill="#10b981" radius={[6, 6, 0, 0]} maxBarSize={28} isAnimationActive={false} />
-                      <Bar dataKey="Expense" fill="#f43f5e" radius={[6, 6, 0, 0]} maxBarSize={28} isAnimationActive={false} />
+                      <Bar dataKey="Income" fill="#2563eb" radius={[8, 8, 8, 8]} maxBarSize={24} isAnimationActive={false} />
+                      <Bar dataKey="Expense" fill="#f43f5e" radius={[8, 8, 8, 8]} maxBarSize={24} isAnimationActive={false} />
                     </BarChart>
                   </ResponsiveContainer>
                 </div>
@@ -316,8 +316,9 @@ export function Reports() {
                             nameKey="name"
                             innerRadius={62}
                             outerRadius={92}
-                            paddingAngle={3}
-                            strokeWidth={0}
+                            paddingAngle={5}
+                            cornerRadius={8}
+                            stroke="none"
                             isAnimationActive={false}
                           >
                             {categorySlices.map((slice) => (
@@ -339,27 +340,23 @@ export function Reports() {
                         </span>
                       </div>
                     </div>
-                    <ul className="mt-2 space-y-2">
-                      {categorySlices.slice(0, 5).map((slice) => (
-                        <li
+                    <div className="mt-3 flex flex-wrap items-center justify-center gap-1.5">
+                      {categorySlices.slice(0, 6).map((slice) => (
+                        <span
                           key={slice.name}
-                          className="flex items-center justify-between gap-2 text-xs"
+                          style={{
+                            backgroundColor: `${slice.color}20`,
+                            color: isDark
+                              ? slice.color
+                              : `color-mix(in srgb, ${slice.color} 78%, #0f172a)`,
+                          }}
+                          className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold"
                         >
-                          <span className="flex min-w-0 items-center gap-2">
-                            <span
-                              className="h-2 w-2 shrink-0 rounded-full"
-                              style={{ backgroundColor: slice.color }}
-                            />
-                            <span className="truncate text-slate-600 dark:text-slate-300">
-                              {slice.name}
-                            </span>
-                          </span>
-                          <span className="num shrink-0 font-medium text-slate-900 dark:text-slate-100">
-                            {formatIDR(slice.amount)}
-                          </span>
-                        </li>
+                          <span>{slice.name}</span>
+                          <span className="num opacity-80">{formatCompact(slice.amount)}</span>
+                        </span>
                       ))}
-                    </ul>
+                    </div>
                   </div>
                 )}
               </CardContent>
@@ -389,7 +386,7 @@ export function Reports() {
                           <td className="whitespace-nowrap px-3 py-2.5 font-medium text-slate-700 dark:text-slate-200 sm:px-5 sm:py-3">
                             {periodLabel(row.period)}
                           </td>
-                          <td className="num whitespace-nowrap px-3 py-2.5 text-right text-emerald-600 dark:text-emerald-400 sm:px-5 sm:py-3">
+                          <td className="num whitespace-nowrap px-3 py-2.5 text-right font-semibold text-blue-600 dark:text-blue-400 sm:px-5 sm:py-3">
                             {formatIDR(row.Income)}
                           </td>
                           <td className="num whitespace-nowrap px-3 py-2.5 text-right text-rose-600 dark:text-rose-400 sm:px-5 sm:py-3">

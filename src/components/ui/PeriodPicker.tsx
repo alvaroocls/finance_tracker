@@ -41,14 +41,14 @@ export function PeriodPicker({
     <>
       <div
         className={cn(
-          'flex max-w-full items-center gap-1 rounded-xl border border-slate-200/80 bg-white/95 p-1 shadow-xs dark:border-white/10 dark:bg-white/5',
+          'glass-pill flex max-w-full items-center gap-0.5 rounded-full p-1',
           className,
         )}
       >
         <Button
           variant="ghost"
           size="icon"
-          className="h-8 w-8 shrink-0"
+          className="h-8 w-8 shrink-0 rounded-full"
           onClick={() => shift(-1)}
           disabled={currentIndex <= 0}
           aria-label="Previous pay period"
@@ -58,7 +58,7 @@ export function PeriodPicker({
         <select
           value={selectValue}
           onChange={(event) => onChange(event.target.value)}
-          className="h-8 min-w-0 flex-1 cursor-pointer rounded-lg border-0 bg-transparent px-2 text-sm font-medium text-slate-700 focus:outline-none dark:text-slate-200 sm:max-w-56 sm:flex-none"
+          className="h-8 min-w-0 flex-1 cursor-pointer rounded-full border-0 bg-transparent px-2 text-[13px] font-semibold text-slate-800 focus:outline-none dark:text-slate-100 sm:max-w-56 sm:flex-none"
           aria-label={ariaLabel}
         >
           {periods.map((period) => {
@@ -73,7 +73,7 @@ export function PeriodPicker({
         <Button
           variant="ghost"
           size="icon"
-          className="h-8 w-8 shrink-0"
+          className="h-8 w-8 shrink-0 rounded-full"
           onClick={() => shift(1)}
           disabled={currentIndex >= periods.length - 1}
           aria-label="Next pay period"
@@ -82,12 +82,12 @@ export function PeriodPicker({
         </Button>
         {editable && selectedPeriodObj && (
           <>
-            <span aria-hidden="true" className="mx-0.5 h-4 w-px shrink-0 bg-slate-200 dark:bg-white/10" />
+            <span aria-hidden="true" className="mx-0.5 h-4 w-px shrink-0 bg-slate-200/80 dark:bg-white/10" />
             <Button
               variant="ghost"
               size="icon"
               className={cn(
-                'h-8 w-8 shrink-0',
+                'h-8 w-8 shrink-0 rounded-full',
                 selectedPeriodObj.isCustom &&
                   'text-blue-600 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300',
               )}

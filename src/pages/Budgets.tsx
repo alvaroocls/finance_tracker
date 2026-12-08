@@ -15,6 +15,7 @@ import { useCategories } from '../hooks/useCategories'
 import { usePaycheckPeriods } from '../hooks/usePaycheckPeriods'
 import { useTransactions } from '../hooks/useTransactions'
 import { formatIDR } from '../lib/money'
+import { getCategoryIcon } from '../lib/categoryIcons'
 import { periodKey, periodLabel, shortPeriodLabel } from '../lib/dates'
 import type { Budget } from '../lib/types'
 
@@ -23,9 +24,9 @@ const BudgetForm = lazy(() =>
 )
 
 function toneFor(percent: number, threshold: number) {
-  if (percent >= 100) return 'bg-rose-500'
-  if (percent >= threshold) return 'bg-amber-500'
-  return 'bg-emerald-500'
+  if (percent >= 100) return 'bg-gradient-to-r from-rose-500 to-rose-600'
+  if (percent >= threshold) return 'bg-gradient-to-r from-amber-400 to-amber-500'
+  return 'bg-gradient-to-r from-emerald-400 to-emerald-500'
 }
 
 type Status = {
@@ -106,8 +107,9 @@ export function Budgets() {
     return null
   }, [budgets, categoryBudgets, periods, periodKeyValue])
 
-  const categoryName = (id: string | null) =>
-    categories.find((category) => category.id === id)?.name ?? 'Category'
+  const categoryInfo = (id: string | null) =>
+    categories.find((category) => category.id === id) ?? null
+  const categoryName = (id: string | null) => categoryInfo(id)?.name ?? 'Category'
 
   const openCreate = () => {
     setEditing(null)
@@ -237,19 +239,19 @@ export function Budgets() {
         />
       ) : (
         <div className="space-y-4">
-          <Card className="overflow-hidden">
-            <div className="flex flex-wrap items-start justify-between gap-3 p-5">
+          <Card className="overflow-hidden p-5 sm:p-6">
+            <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
-                <div className="flex items-center gap-2">
-                  <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">
+                <div className="flex flex-wrap items-center gap-2">
+                  <p className="text-[13px] font-medium text-slate-500 dark:text-slate-400">
                     Total budgeted ({categoryBudgets.length} categor
                     {categoryBudgets.length === 1 ? 'y' : 'ies'})
                   </p>
                   <Badge variant={totalStatus.variant}>{totalStatus.label}</Badge>
                 </div>
-                <p className="num mt-2 font-display text-2xl font-semibold tracking-tight text-slate-900 dark:text-white sm:text-3xl">
+                <p className="num mt-1.5 font-display text-[28px] font-extrabold tracking-tight text-slate-950 dark:text-white sm:text-[32px]">
                   {formatIDR(totalBudgetedSpent)}
-                  <span className="mt-0.5 block text-xs font-normal text-slate-400 sm:ml-2 sm:mt-0 sm:inline sm:text-sm dark:text-slate-500">
+                  <span className="mt-0.5 block text-xs font-medium text-slate-400 sm:ml-2 sm:mt-0 sm:inline sm:text-sm dark:text-slate-500">
                     of {formatIDR(totalBudgeted)}
                   </span>
                 </p>
@@ -260,12 +262,12 @@ export function Budgets() {
                 )}
               </div>
             </div>
-            <div className="px-5 pb-5">
+            <div className="mt-4">
               <Progress
                 value={totalPercent}
                 indicatorClassName={toneFor(totalPercent, 80)}
               />
-              <div className="mt-2 flex justify-between text-xs text-slate-500 dark:text-slate-400">
+              <div className="mt-2 flex justify-between text-xs font-medium text-slate-500 dark:text-slate-400">
                 <span>{totalPercent.toFixed(0)}% used</span>
                 <span>
                   {totalBudgetedSpent <= totalBudgeted
@@ -283,23 +285,34 @@ export function Budgets() {
               const percent = amount > 0 ? (spent / amount) * 100 : 0
               const over = spent > amount
               const status = statusFor(percent, budget.threshold)
+              const cat = categoryInfo(budget.category_id)
+              const CatIcon = getCategoryIcon(cat?.name ?? 'Category', 'expense')
+              const catColor = cat?.color || '#64748b'
               return (
                 <Card key={budget.id} className="p-4 sm:p-5">
                   <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <p className="text-sm font-semibold leading-snug text-slate-900 dark:text-slate-100">
-                        {categoryName(budget.category_id)}
-                      </p>
-                      <p className="num mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                        {formatIDR(spent)} of {formatIDR(amount)}
-                      </p>
+                    <div className="flex min-w-0 items-center gap-3">
+                      <span
+                        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl"
+                        style={{ backgroundColor: `${catColor}1c`, color: catColor }}
+                      >
+                        <CatIcon className="h-[18px] w-[18px]" />
+                      </span>
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-semibold leading-snug text-slate-950 dark:text-slate-100">
+                          {cat?.name ?? 'Category'}
+                        </p>
+                        <p className="num mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                          {formatIDR(spent)} of {formatIDR(amount)}
+                        </p>
+                      </div>
                     </div>
                     <div className="flex shrink-0 items-center gap-1">
                       <Badge variant={status.variant}>{Math.round(percent)}%</Badge>
                       <button
                         type="button"
                         onClick={() => openEdit(budget)}
-                        className="cursor-pointer rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-white/10 dark:hover:text-slate-200"
+                        className="cursor-pointer rounded-full p-1.5 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-white/10 dark:hover:text-slate-200"
                         aria-label="Edit budget"
                       >
                         <Pencil className="h-3.5 w-3.5" />
@@ -307,7 +320,7 @@ export function Budgets() {
                       <button
                         type="button"
                         onClick={() => setDeleting(budget)}
-                        className="cursor-pointer rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-500/10 dark:hover:text-rose-300"
+                        className="cursor-pointer rounded-full p-1.5 text-slate-400 transition-colors hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-500/10 dark:hover:text-rose-300"
                         aria-label="Delete budget"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
@@ -317,6 +330,7 @@ export function Budgets() {
                   <Progress
                     className="mt-4"
                     value={percent}
+                    marker={budget.threshold < 100 ? budget.threshold : undefined}
                     indicatorClassName={toneFor(percent, budget.threshold)}
                   />
                   <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">

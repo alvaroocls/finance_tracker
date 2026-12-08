@@ -7,8 +7,8 @@
   --font-display:
     'Plus Jakarta Sans', 'Inter', ui-sans-serif, system-ui, -apple-system, sans-serif;
 
-  --shadow-soft: 0 1px 2px 0 rgb(15 23 42 / 0.04), 0 10px 30px -16px rgb(15 23 42 / 0.18);
-  --shadow-lift: 0 2px 4px -1px rgb(15 23 42 / 0.06), 0 18px 44px -18px rgb(15 23 42 / 0.3);
+  --shadow-soft: 0 1px 2px rgb(15 23 42 / 0.03), 0 8px 24px -12px rgb(15 23 42 / 0.08);
+  --shadow-lift: 0 4px 12px -2px rgb(15 23 42 / 0.06), 0 18px 38px -16px rgb(15 23 42 / 0.14);
 }
 
 :root {
@@ -93,26 +93,27 @@ body,
 }
 
 body {
-  @apply bg-slate-50 font-sans text-slate-900 antialiased dark:bg-[#070b14] dark:text-slate-100;
+  @apply bg-[#f3f5f8] font-sans text-slate-950 antialiased dark:bg-[#0b0d12] dark:text-slate-100;
 }
 
 body::before {
   content: '';
   position: fixed;
-  inset: 0;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 360px;
   z-index: -1;
   pointer-events: none;
-  background-image:
-    radial-gradient(58rem 40rem at 6% -12%, color-mix(in oklab, var(--color-blue-600) 10%, transparent), transparent 60%),
-    radial-gradient(48rem 34rem at 96% -8%, rgb(16 185 129 / 0.08), transparent 55%),
-    radial-gradient(46rem 34rem at 52% 112%, color-mix(in oklab, var(--color-blue-500) 6%, transparent), transparent 60%);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='600' height='220' viewBox='0 0 600 220' fill='none'%3E%3Cpath d='M-40 28 C 90 4, 210 52, 340 24 C 460 -2, 540 42, 640 22' stroke='%2394a3b8' stroke-opacity='0.16' stroke-width='1'/%3E%3Cpath d='M-40 54 C 85 32, 200 78, 330 50 C 455 24, 545 68, 640 48' stroke='%2394a3b8' stroke-opacity='0.16' stroke-width='1'/%3E%3Cpath d='M-40 82 C 95 58, 220 104, 345 76 C 470 50, 540 94, 640 74' stroke='%2394a3b8' stroke-opacity='0.16' stroke-width='1'/%3E%3Cpath d='M-40 112 C 80 88, 210 132, 335 106 C 460 80, 545 122, 640 102' stroke='%2394a3b8' stroke-opacity='0.15' stroke-width='1'/%3E%3Cpath d='M-40 142 C 95 118, 225 160, 350 134 C 475 108, 540 150, 640 132' stroke='%2394a3b8' stroke-opacity='0.14' stroke-width='1'/%3E%3Cpath d='M-40 174 C 90 152, 215 190, 340 166 C 465 140, 550 180, 640 162' stroke='%2394a3b8' stroke-opacity='0.12' stroke-width='1'/%3E%3Cpath d='M-40 206 C 100 184, 225 220, 355 196 C 475 172, 545 210, 640 192' stroke='%2394a3b8' stroke-opacity='0.10' stroke-width='1'/%3E%3C/svg%3E");
+  background-size: 600px 220px;
+  background-repeat: repeat;
+  -webkit-mask-image: linear-gradient(to bottom, black 0%, black 55%, transparent 100%);
+  mask-image: linear-gradient(to bottom, black 0%, black 55%, transparent 100%);
 }
 
 .dark body::before {
-  background-image:
-    radial-gradient(58rem 40rem at 6% -12%, color-mix(in oklab, var(--color-blue-600) 22%, transparent), transparent 60%),
-    radial-gradient(48rem 34rem at 96% -8%, rgb(16 185 129 / 0.12), transparent 55%),
-    radial-gradient(46rem 34rem at 52% 112%, color-mix(in oklab, var(--color-blue-500) 16%, transparent), transparent 60%);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='600' height='220' viewBox='0 0 600 220' fill='none'%3E%3Cpath d='M-40 28 C 90 4, 210 52, 340 24 C 460 -2, 540 42, 640 22' stroke='%23ffffff' stroke-opacity='0.045' stroke-width='1'/%3E%3Cpath d='M-40 54 C 85 32, 200 78, 330 50 C 455 24, 545 68, 640 48' stroke='%23ffffff' stroke-opacity='0.045' stroke-width='1'/%3E%3Cpath d='M-40 82 C 95 58, 220 104, 345 76 C 470 50, 540 94, 640 74' stroke='%23ffffff' stroke-opacity='0.045' stroke-width='1'/%3E%3Cpath d='M-40 112 C 80 88, 210 132, 335 106 C 460 80, 545 122, 640 102' stroke='%23ffffff' stroke-opacity='0.042' stroke-width='1'/%3E%3Cpath d='M-40 142 C 95 118, 225 160, 350 134 C 475 108, 540 150, 640 132' stroke='%23ffffff' stroke-opacity='0.038' stroke-width='1'/%3E%3Cpath d='M-40 174 C 90 152, 215 190, 340 166 C 465 140, 550 180, 640 162' stroke='%23ffffff' stroke-opacity='0.032' stroke-width='1'/%3E%3Cpath d='M-40 206 C 100 184, 225 220, 355 196 C 475 172, 545 210, 640 192' stroke='%23ffffff' stroke-opacity='0.028' stroke-width='1'/%3E%3C/svg%3E");
 }
 
 ::selection {
@@ -149,6 +150,12 @@ html {
   .no-scrollbar {
     -ms-overflow-style: none;
     scrollbar-width: none;
+  }
+  .glass-pill {
+    @apply border border-white/85 bg-white/75 backdrop-blur-xl shadow-[0_4px_20px_-6px_rgb(15_23_42/0.12),inset_0_1px_0_rgb(255_255_255/0.95)] dark:border-white/12 dark:bg-[#191d27]/75 dark:shadow-[0_6px_24px_-6px_rgb(0_0_0/0.5),inset_0_1px_0_rgb(255_255_255/0.12)];
+  }
+  .glass-circle {
+    @apply rounded-full border border-white/90 bg-white/70 backdrop-blur-2xl shadow-[0_10px_28px_-6px_rgb(15_23_42/0.18),0_2px_6px_rgb(15_23_42/0.06),inset_0_1.5px_1px_rgb(255_255_255/0.98),inset_0_-1px_1px_rgb(15_23_42/0.05)] dark:border-white/18 dark:bg-[#1b202c]/72 dark:shadow-[0_12px_32px_-6px_rgb(0_0_0/0.6),inset_0_1px_0_rgb(255_255_255/0.2)];
   }
 }
 

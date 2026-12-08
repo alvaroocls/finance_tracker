@@ -55,7 +55,7 @@ function CategoryList({
           <Plus className="h-3.5 w-3.5" /> Add
         </Button>
       </div>
-      <div className="divide-y divide-slate-100 overflow-hidden rounded-xl border border-slate-200/80 bg-white/60 dark:divide-white/10 dark:border-white/10 dark:bg-white/[0.02]">
+      <div className="divide-y divide-slate-100 overflow-hidden rounded-[20px] border border-slate-900/[0.04] bg-white dark:divide-white/[0.08] dark:border-white/[0.07] dark:bg-white/[0.03]">
         {categories.length === 0 ? (
           <p className="px-3 py-4 text-xs text-slate-400">No categories yet.</p>
         ) : (
@@ -247,7 +247,7 @@ export function Settings() {
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="flex items-center gap-3">
-              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-blue-500 to-blue-600 font-display text-base font-semibold text-white shadow-lg shadow-blue-600/25">
+              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-slate-950 font-display text-base font-bold text-white shadow-sm dark:bg-white dark:text-slate-950">
                 {initials}
               </div>
               <div className="min-w-0">
@@ -292,10 +292,10 @@ export function Settings() {
                   type="button"
                   onClick={() => setTheme('light')}
                   className={cn(
-                    'flex cursor-pointer items-center gap-2.5 rounded-xl border p-3 text-left text-sm font-medium transition-all',
+                    'flex cursor-pointer items-center gap-2.5 rounded-2xl border p-3 text-left text-sm font-medium transition-all',
                     theme === 'light'
-                      ? 'border-blue-400 bg-blue-50/70 text-blue-700 ring-2 ring-blue-500/20 dark:bg-blue-500/10 dark:text-blue-300'
-                      : 'border-slate-200 text-slate-600 hover:bg-slate-50 dark:border-white/10 dark:text-slate-300 dark:hover:bg-white/5',
+                      ? 'border-slate-950 bg-slate-950/[0.05] text-slate-950 ring-1 ring-slate-950/15 dark:border-white dark:bg-white/10 dark:text-white'
+                      : 'border-slate-200/80 text-slate-600 hover:bg-slate-50 dark:border-white/10 dark:text-slate-300 dark:hover:bg-white/5',
                   )}
                 >
                   <Sun className="h-4 w-4" /> Light
@@ -305,10 +305,10 @@ export function Settings() {
                   type="button"
                   onClick={() => setTheme('dark')}
                   className={cn(
-                    'flex cursor-pointer items-center gap-2.5 rounded-xl border p-3 text-left text-sm font-medium transition-all',
+                    'flex cursor-pointer items-center gap-2.5 rounded-2xl border p-3 text-left text-sm font-medium transition-all',
                     theme === 'dark'
-                      ? 'border-blue-400 bg-blue-50/70 text-blue-700 ring-2 ring-blue-500/20 dark:bg-blue-500/10 dark:text-blue-300'
-                      : 'border-slate-200 text-slate-600 hover:bg-slate-50 dark:border-white/10 dark:text-slate-300 dark:hover:bg-white/5',
+                      ? 'border-slate-950 bg-slate-950/[0.05] text-slate-950 ring-1 ring-slate-950/15 dark:border-white dark:bg-white/10 dark:text-white'
+                      : 'border-slate-200/80 text-slate-600 hover:bg-slate-50 dark:border-white/10 dark:text-slate-300 dark:hover:bg-white/5',
                   )}
                 >
                   <Moon className="h-4 w-4" /> Dark
@@ -331,10 +331,10 @@ export function Settings() {
                       aria-pressed={active}
                       onClick={() => setColorTheme(option.id)}
                       className={cn(
-                        'flex cursor-pointer items-center gap-2.5 rounded-xl border p-2.5 text-left text-sm font-medium transition-all',
+                        'flex cursor-pointer items-center gap-2.5 rounded-2xl border p-2.5 text-left text-sm font-medium transition-all',
                         active
-                          ? 'border-blue-400 bg-blue-50/70 text-blue-700 ring-2 ring-blue-500/20 dark:bg-blue-500/10 dark:text-blue-300'
-                          : 'border-slate-200 text-slate-600 hover:bg-slate-50 dark:border-white/10 dark:text-slate-300 dark:hover:bg-white/5',
+                          ? 'border-slate-950 bg-slate-950/[0.05] text-slate-950 ring-1 ring-slate-950/15 dark:border-white dark:bg-white/10 dark:text-white'
+                          : 'border-slate-200/80 text-slate-600 hover:bg-slate-50 dark:border-white/10 dark:text-slate-300 dark:hover:bg-white/5',
                       )}
                     >
                       <span
@@ -477,7 +477,7 @@ export function Settings() {
                   customizing pay periods.
                 </p>
               ) : (
-                <div className="divide-y divide-slate-100 overflow-hidden rounded-xl border border-slate-200/80 bg-white/60 dark:divide-white/10 dark:border-white/10 dark:bg-white/[0.02]">
+                <div className="divide-y divide-slate-100 overflow-hidden rounded-[20px] border border-slate-900/[0.04] bg-white dark:divide-white/[0.08] dark:border-white/[0.07] dark:bg-white/[0.03]">
                   {customPeriods.length === 0 ? (
                     <p className="px-3 py-4 text-xs text-slate-400">
                       No custom periods yet. Modify a period from any period picker or add one here.

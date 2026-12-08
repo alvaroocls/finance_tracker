@@ -23,7 +23,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     localStorage.setItem('fin-theme', theme)
     document
       .querySelector('meta[name="theme-color"]')
-      ?.setAttribute('content', isDark ? '#070b14' : '#f8fafc')
+      ?.setAttribute('content', isDark ? '#0b0d12' : '#f3f5f8')
   }, [theme])
 
   useEffect(() => {

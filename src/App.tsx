@@ -12,6 +12,7 @@ const Transactions = lazy(() =>
   import('./pages/Transactions').then((m) => ({ default: m.Transactions })),
 )
 const Accounts = lazy(() => import('./pages/Accounts').then((m) => ({ default: m.Accounts })))
+const Bills = lazy(() => import('./pages/Bills').then((m) => ({ default: m.Bills })))
 const Budgets = lazy(() => import('./pages/Budgets').then((m) => ({ default: m.Budgets })))
 const Savings = lazy(() => import('./pages/Savings').then((m) => ({ default: m.Savings })))
 const Reports = lazy(() => import('./pages/Reports').then((m) => ({ default: m.Reports })))
@@ -45,6 +46,7 @@ export default function App() {
           <Route index element={<Dashboard />} />
           <Route path="transactions" element={<Transactions />} />
           <Route path="accounts" element={<Accounts />} />
+          <Route path="bills" element={<Bills />} />
           <Route path="budgets" element={<Budgets />} />
           <Route path="savings" element={<Savings />} />
           <Route path="reports" element={<Reports />} />

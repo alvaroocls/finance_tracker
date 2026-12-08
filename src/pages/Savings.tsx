@@ -3,10 +3,10 @@ import {
   ArrowDownLeft,
   ArrowUpRight,
   CalendarDays,
+  ChevronRight,
   Pencil,
   PiggyBank,
   Plus,
-  Target,
   Trash2,
 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -17,7 +17,6 @@ import { ConfirmDialog } from '../components/ui/ConfirmDialog'
 import { EmptyState } from '../components/ui/EmptyState'
 import { PageHeader } from '../components/ui/PageHeader'
 import { Progress } from '../components/ui/Progress'
-import { StatCard } from '../components/ui/StatCard'
 import { Spinner } from '../components/ui/Spinner'
 import { useAccounts } from '../hooks/useAccounts'
 import { useMoneyLeftToSave } from '../hooks/useMoneyLeftToSave'
@@ -27,8 +26,9 @@ import {
   useSavingsContributions,
   useSavingsGoals,
 } from '../hooks/useSavings'
+import { cn } from '../lib/cn'
 import { formatDate } from '../lib/dates'
-import { formatCompact, formatIDR } from '../lib/money'
+import { formatIDR } from '../lib/money'
 import type { SavingsContribution, SavingsGoal } from '../lib/types'
 
 const SavingsContributionForm = lazy(() =>
@@ -139,36 +139,61 @@ export function Savings() {
         }
       />
 
-      <div className="mb-5 grid grid-cols-2 gap-3 md:grid-cols-4">
-        <StatCard
-          label="Total saved"
-          value={formatIDR(totals.saved)}
-          compactValue={formatCompact(totals.saved)}
-          hint={totals.percent.toFixed(0) + '% of all targets'}
-          icon={<PiggyBank className="h-4 w-4" />}
-          emphasis
-        />
-        <StatCard
-          label="Total target"
-          value={formatIDR(totals.target)}
-          compactValue={formatCompact(totals.target)}
-          icon={<Target className="h-4 w-4" />}
-        />
-        <StatCard
-          label="Goals tracked"
-          value={String(goals.length)}
-          hint={`${totals.completed} completed`}
-          icon={<ArrowUpRight className="h-4 w-4" />}
-        />
-        <StatCard
-          label="Buffer"
-          value={formatIDR(moneyLeft.amount)}
-          compactValue={formatCompact(moneyLeft.amount)}
-          icon={<PiggyBank className="h-4 w-4" />}
-          tone={moneyLeft.amount < 0 ? 'expense' : 'income'}
-          onClick={() => setMoneyLeftDetailOpen(true)}
-        />
-      </div>
+      <Card className="mb-5 p-5 sm:p-6">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-[13px] font-medium text-slate-500 dark:text-slate-400">
+              Total saved
+            </p>
+            <div className="mt-1 flex flex-wrap items-center gap-2.5">
+              <p className="num font-display text-[28px] font-extrabold leading-tight tracking-tight text-slate-950 dark:text-white sm:text-[32px]">
+                {formatIDR(totals.saved)}
+              </p>
+              <span className="rounded-full bg-emerald-500/14 px-2.5 py-0.5 text-xs font-semibold text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300">
+                {totals.percent.toFixed(0)}% saved
+              </span>
+            </div>
+          </div>
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-slate-100 text-slate-700 dark:bg-white/10 dark:text-slate-200">
+            <PiggyBank className="h-5 w-5" />
+          </div>
+        </div>
+
+        <div className="mt-4 space-y-2 border-t border-slate-100 pt-3.5 text-[13px] dark:border-white/[0.08]">
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-slate-500 dark:text-slate-400">Total target</span>
+            <span className="num font-semibold text-slate-950 dark:text-slate-100">
+              {formatIDR(totals.target)}
+            </span>
+          </div>
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-slate-500 dark:text-slate-400">Goals</span>
+            <span className="num font-semibold text-slate-950 dark:text-slate-100">
+              {goals.length} ({totals.completed} completed)
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setMoneyLeftDetailOpen(true)}
+            className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-lg py-0.5 text-left transition-colors hover:text-slate-950 dark:hover:text-white"
+          >
+            <span className="text-slate-500 dark:text-slate-400">Buffer</span>
+            <span className="flex items-center gap-1 font-semibold">
+              <span
+                className={cn(
+                  'num',
+                  moneyLeft.amount < 0
+                    ? 'text-rose-500 dark:text-rose-400'
+                    : 'text-emerald-600 dark:text-emerald-400',
+                )}
+              >
+                {formatIDR(moneyLeft.amount)}
+              </span>
+              <ChevronRight className="h-3.5 w-3.5 text-slate-400" />
+            </span>
+          </button>
+        </div>
+      </Card>
 
       {isLoading ? (
         <div className="flex justify-center py-12">
