@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { memo, useMemo, useState } from 'react'
 import { format } from 'date-fns'
 import { BarChart3, CalendarDays, ChevronRight, SlidersHorizontal } from 'lucide-react'
 import {
@@ -87,7 +87,7 @@ interface SpendingDonutCardProps {
   onSelectCategory?: (slice: DailyCategorySlice) => void
 }
 
-export function SpendingDonutCard({
+export const SpendingDonutCard = memo(function SpendingDonutCard({
   spendingSlices,
   expense,
   isDark,
@@ -98,14 +98,17 @@ export function SpendingDonutCard({
   const topSlice = spendingSlices[0] ?? null
   const TopIcon = topSlice ? getCategoryIcon(topSlice.name, 'expense') : null
 
-  const tooltipStyle = {
-    borderRadius: 16,
-    border: `1px solid ${isDark ? 'rgba(255,255,255,0.1)' : 'rgba(148,163,184,0.2)'}`,
-    background: isDark ? 'rgba(20,23,32,0.96)' : 'rgba(255,255,255,0.98)',
-    boxShadow: '0 16px 40px -16px rgba(15,23,42,0.3)',
-    fontSize: 12,
-    color: isDark ? '#e2e8f0' : '#0f172a',
-  }
+  const tooltipStyle = useMemo(
+    () => ({
+      borderRadius: 16,
+      border: `1px solid ${isDark ? 'rgba(255,255,255,0.1)' : 'rgba(148,163,184,0.2)'}`,
+      background: isDark ? 'rgba(20,23,32,0.96)' : 'rgba(255,255,255,0.98)',
+      boxShadow: '0 16px 40px -16px rgba(15,23,42,0.3)',
+      fontSize: 12,
+      color: isDark ? '#e2e8f0' : '#0f172a',
+    }),
+    [isDark],
+  )
 
   return (
     <div className="flex h-full flex-col gap-3">
@@ -216,7 +219,7 @@ export function SpendingDonutCard({
       )}
     </div>
   )
-}
+})
 
 interface DailySpendingCardProps {
   dailySpending: DailySpendingPoint[]
@@ -237,7 +240,7 @@ interface DailySpendingCardProps {
   hideAmount?: boolean
 }
 
-export function DailySpendingCard({
+export const DailySpendingCard = memo(function DailySpendingCard({
   dailySpending,
   hasCashflow,
   period,
@@ -399,7 +402,7 @@ export function DailySpendingCard({
                         }
                   }
                   className={cn(
-                    'inline-flex cursor-pointer items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold transition-all',
+                    'inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-colors',
                     isExcluded &&
                       'border border-slate-200/80 bg-transparent text-slate-400 line-through opacity-60 hover:opacity-90 dark:border-white/10 dark:text-slate-500',
                   )}
@@ -488,4 +491,4 @@ export function DailySpendingCard({
       </CardContent>
     </Card>
   )
-}
+})

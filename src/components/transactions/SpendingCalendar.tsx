@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { memo, useMemo, useState } from 'react'
 import {
   eachDayOfInterval,
   endOfWeek,
@@ -17,6 +17,7 @@ import { Button } from '../ui/Button'
 import { Card } from '../ui/Card'
 import { Modal } from '../ui/Modal'
 import { TransactionItem } from './TransactionItem'
+import { useIsMobile } from '../../hooks/useIsMobile'
 import { getCategoryIcon } from '../../lib/categoryIcons'
 import { cn } from '../../lib/cn'
 import { isoDate, periodLabel, todayISO, type PaycheckPeriod } from '../../lib/dates'
@@ -126,7 +127,7 @@ function transactionVisual(tx: TransactionWithRelations): {
   }
 }
 
-export function SpendingCalendar({
+export const SpendingCalendar = memo(function SpendingCalendar({
   period,
   transactions,
   hideAmount = false,
@@ -135,6 +136,7 @@ export function SpendingCalendar({
   onDelete,
   onSelectDay,
 }: SpendingCalendarProps) {
+  const isMobile = useIsMobile()
   const today = todayISO()
   const [heatmapEnabled, setHeatmapEnabled] = useState(true)
   const [modalDate, setModalDate] = useState<string | null>(null)
@@ -146,7 +148,12 @@ export function SpendingCalendar({
   const calendarDays = useMemo(() => {
     const gridStart = startOfWeek(startDate, { weekStartsOn: 0 })
     const gridEnd = endOfWeek(endDate, { weekStartsOn: 0 })
-    return eachDayOfInterval({ start: gridStart, end: gridEnd })
+    return eachDayOfInterval({ start: gridStart, end: gridEnd }).map((dateObj) => ({
+      dateObj,
+      iso: isoDate(dateObj),
+      dayNum: dateObj.getDate(),
+      monthShort: format(dateObj, 'MMM'),
+    }))
   }, [startDate, endDate])
 
   const { dayMap, maxDailyExpense } = useMemo(() => {
@@ -280,8 +287,7 @@ export function SpendingCalendar({
       </div>
 
       <div className="grid grid-cols-7 gap-1 sm:gap-2">
-        {calendarDays.map((dateObj, idx) => {
-          const iso = isoDate(dateObj)
+        {calendarDays.map(({ dateObj, iso, dayNum, monthShort }, idx) => {
           const inPeriod = iso >= period.start && iso <= period.end
 
           if (!inPeriod) {
@@ -292,7 +298,7 @@ export function SpendingCalendar({
                 className="flex h-[54px] flex-col justify-start rounded-xl p-1 text-left sm:h-[82px] sm:rounded-2xl sm:p-2"
               >
                 <span className="text-[11px] font-medium text-slate-300 dark:text-slate-600">
-                  {format(dateObj, 'd')}
+                  {dayNum}
                 </span>
               </div>
             )
@@ -304,7 +310,7 @@ export function SpendingCalendar({
           const expense = day?.expense ?? 0
           const income = day?.income ?? 0
           const isSelected = modalDate === iso
-          const isHovered = hoveredDate === iso && !modalDate && items.length > 0
+          const isHovered = !isMobile && hoveredDate === iso && !modalDate && items.length > 0
           const isToday = iso === today
           const level = heatmapEnabled ? heatmapLevel(expense, maxDailyExpense) : 0
 
@@ -318,7 +324,7 @@ export function SpendingCalendar({
                 : 'left-1/2 -translate-x-1/2'
           const verticalClass = row === 0 ? 'top-full mt-2' : 'bottom-full mb-2'
 
-          const showMonthPrefix = crossesMonth && dateObj.getDate() === 1
+          const showMonthPrefix = crossesMonth && dayNum === 1
           const visibleCats = uniqueCats.slice(0, 3)
           const extraCatCount = Math.max(0, uniqueCats.length - 3)
           const mobileDots = uniqueCats.length > 4 ? uniqueCats.slice(0, 3) : uniqueCats
@@ -327,22 +333,30 @@ export function SpendingCalendar({
             <div
               key={iso}
               className="relative"
-              onMouseEnter={() => {
-                if (items.length > 0) setHoveredDate(iso)
-              }}
-              onMouseLeave={() => {
-                setHoveredDate((prev) => (prev === iso ? null : prev))
-              }}
+              onMouseEnter={
+                !isMobile
+                  ? () => {
+                      if (items.length > 0) setHoveredDate(iso)
+                    }
+                  : undefined
+              }
+              onMouseLeave={
+                !isMobile
+                  ? () => {
+                      setHoveredDate((prev) => (prev === iso ? null : prev))
+                    }
+                  : undefined
+              }
             >
               <button
                 type="button"
                 onClick={() => {
-                  setHoveredDate(null)
+                  if (!isMobile) setHoveredDate(null)
                   setModalDate(iso)
                   onSelectDay?.(iso)
                 }}
                 className={cn(
-                  'flex h-[54px] w-full cursor-pointer flex-col justify-between overflow-hidden rounded-xl p-1 text-left transition-all hover:brightness-95 sm:h-[82px] sm:rounded-2xl sm:p-2',
+                  'flex h-[54px] w-full cursor-pointer flex-col justify-between overflow-hidden rounded-xl p-1 text-left transition-colors hover:brightness-95 sm:h-[82px] sm:rounded-2xl sm:p-2',
                   HEATMAP_CLASSES[level],
                   isSelected && 'ring-2 ring-blue-500 shadow-sm dark:ring-blue-400',
                 )}
@@ -356,10 +370,8 @@ export function SpendingCalendar({
                         : 'text-slate-700 dark:text-slate-200',
                     )}
                   >
-                    <span>{format(dateObj, 'd')}</span>
-                    {showMonthPrefix && (
-                      <span className="hidden sm:inline">{format(dateObj, 'MMM')}</span>
-                    )}
+                    <span>{dayNum}</span>
+                    {!isMobile && showMonthPrefix && <span>{monthShort}</span>}
                     {isToday && (
                       <span
                         aria-label="Today"
@@ -367,75 +379,79 @@ export function SpendingCalendar({
                       />
                     )}
                   </span>
-                  {expense > 0 && !hideAmount && (
-                    <span className="num hidden truncate text-[10px] font-medium text-slate-600 dark:text-slate-300 sm:inline">
+                  {!isMobile && expense > 0 && !hideAmount && (
+                    <span className="num truncate text-[10px] font-medium text-slate-600 dark:text-slate-300">
                       {formatCompact(expense).replace(/^Rp\s*/, '')}
                     </span>
                   )}
                 </div>
 
-                {uniqueCats.length > 0 && (
-                  <div className="flex flex-1 items-center justify-center sm:hidden">
-                    <div className="flex items-center justify-center gap-1">
-                      {mobileDots.map((cat) => (
-                        <span
-                          key={cat.key}
-                          style={{ backgroundColor: cat.color }}
-                          className="h-2 w-2 shrink-0 rounded-full ring-1 ring-black/10 dark:ring-white/20"
-                        />
-                      ))}
-                      {uniqueCats.length > 4 && (
-                        <span className="text-[9px] font-bold leading-none text-slate-600 dark:text-slate-300">
-                          +
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                )}
-
-                {uniqueCats.length === 1 && (() => {
-                  const cat = uniqueCats[0]
-                  return (
-                    <div className="hidden flex-1 items-center justify-center sm:flex">
-                      <div
-                        style={{
-                          backgroundColor: cat.color,
-                          color: contrastIconColor(cat.color),
-                        }}
-                        className="flex h-9 w-9 items-center justify-center rounded-[10px] shadow-xs ring-1 ring-black/5 dark:ring-white/15"
-                      >
-                        <cat.Icon className="h-[18px] w-[18px]" />
+                {isMobile ? (
+                  uniqueCats.length > 0 && (
+                    <div className="flex flex-1 items-center justify-center">
+                      <div className="flex items-center justify-center gap-1">
+                        {mobileDots.map((cat) => (
+                          <span
+                            key={cat.key}
+                            style={{ backgroundColor: cat.color }}
+                            className="h-2 w-2 shrink-0 rounded-full ring-1 ring-black/10 dark:ring-white/20"
+                          />
+                        ))}
+                        {uniqueCats.length > 4 && (
+                          <span className="text-[9px] font-bold leading-none text-slate-600 dark:text-slate-300">
+                            +
+                          </span>
+                        )}
                       </div>
                     </div>
                   )
-                })()}
+                ) : (
+                  <>
+                    {uniqueCats.length === 1 && (() => {
+                      const cat = uniqueCats[0]
+                      return (
+                        <div className="flex flex-1 items-center justify-center">
+                          <div
+                            style={{
+                              backgroundColor: cat.color,
+                              color: contrastIconColor(cat.color),
+                            }}
+                            className="flex h-9 w-9 items-center justify-center rounded-[10px] shadow-xs ring-1 ring-black/5 dark:ring-white/15"
+                          >
+                            <cat.Icon className="h-[18px] w-[18px]" />
+                          </div>
+                        </div>
+                      )
+                    })()}
 
-                {uniqueCats.length > 1 && (
-                  <div className="hidden flex-1 items-center justify-center sm:flex">
-                    <div className="flex items-center justify-center -space-x-2">
-                      {visibleCats.map((cat, catIdx) => (
-                        <span
-                          key={cat.key}
-                          style={{
-                            backgroundColor: cat.color,
-                            color: contrastIconColor(cat.color),
-                            zIndex: catIdx + 1,
-                          }}
-                          className="flex h-7 w-7 items-center justify-center rounded-[8px] shadow-xs ring-2 ring-white dark:ring-[#141720]"
-                        >
-                          <cat.Icon className="h-3.5 w-3.5" />
-                        </span>
-                      ))}
-                      {extraCatCount > 0 && (
-                        <span
-                          style={{ zIndex: visibleCats.length + 1 }}
-                          className="flex h-7 min-w-7 items-center justify-center rounded-[8px] bg-slate-950/90 px-1 text-[10px] font-bold leading-none text-white ring-2 ring-white dark:bg-black/90 dark:ring-[#141720]"
-                        >
-                          +{extraCatCount}
-                        </span>
-                      )}
-                    </div>
-                  </div>
+                    {uniqueCats.length > 1 && (
+                      <div className="flex flex-1 items-center justify-center">
+                        <div className="flex items-center justify-center -space-x-2">
+                          {visibleCats.map((cat, catIdx) => (
+                            <span
+                              key={cat.key}
+                              style={{
+                                backgroundColor: cat.color,
+                                color: contrastIconColor(cat.color),
+                                zIndex: catIdx + 1,
+                              }}
+                              className="flex h-7 w-7 items-center justify-center rounded-[8px] shadow-xs ring-2 ring-white dark:ring-[#141720]"
+                            >
+                              <cat.Icon className="h-3.5 w-3.5" />
+                            </span>
+                          ))}
+                          {extraCatCount > 0 && (
+                            <span
+                              style={{ zIndex: visibleCats.length + 1 }}
+                              className="flex h-7 min-w-7 items-center justify-center rounded-[8px] bg-slate-950/90 px-1 text-[10px] font-bold leading-none text-white ring-2 ring-white dark:bg-black/90 dark:ring-[#141720]"
+                            >
+                              +{extraCatCount}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    )}
+                  </>
                 )}
               </button>
 
@@ -599,4 +615,4 @@ export function SpendingCalendar({
       </Modal>
     </>
   )
-}
+})

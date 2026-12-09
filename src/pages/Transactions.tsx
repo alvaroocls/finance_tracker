@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
+import { lazy, Suspense, useCallback, useDeferredValue, useEffect, useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { format } from 'date-fns'
 import {
@@ -25,7 +25,6 @@ import { PeriodPicker } from '../components/ui/PeriodPicker'
 import { Select } from '../components/ui/Select'
 import { Spinner } from '../components/ui/Spinner'
 import { TransactionItem } from '../components/transactions/TransactionItem'
-import { SpendingCalendar } from '../components/transactions/SpendingCalendar'
 import { cn } from '../lib/cn'
 import { groupTransactionsByDate } from '../lib/transactions'
 import { useAccounts } from '../hooks/useAccounts'
@@ -47,6 +46,11 @@ const ChartDetailModal = lazy(() =>
     default: m.ChartDetailModal,
   })),
 )
+const SpendingCalendar = lazy(() =>
+  import('../components/transactions/SpendingCalendar').then((m) => ({
+    default: m.SpendingCalendar,
+  })),
+)
 
 export function Transactions() {
   const navigate = useNavigate()
@@ -56,6 +60,7 @@ export function Transactions() {
   const [accountId, setAccountId] = useState('all')
   const [categoryId, setCategoryId] = useState('all')
   const [search, setSearch] = useState('')
+  const deferredSearch = useDeferredValue(search)
   const [viewMode, setViewMode] = useState<'list' | 'calendar'>('list')
   const [formOpen, setFormOpen] = useState(false)
   const [editing, setEditing] = useState<TransactionWithRelations | null>(null)
@@ -83,7 +88,7 @@ export function Transactions() {
   )
 
   const transactions = useMemo(() => {
-    const query = search.trim().toLowerCase()
+    const query = deferredSearch.trim().toLowerCase()
     if (!query) return rawTransactions
     return rawTransactions.filter((row) => {
       const haystack = [
@@ -97,7 +102,7 @@ export function Transactions() {
         .toLowerCase()
       return haystack.includes(query)
     })
-  }, [rawTransactions, search])
+  }, [rawTransactions, deferredSearch])
 
   const groupedTransactions = useMemo(
     () => groupTransactionsByDate(transactions),
@@ -146,10 +151,10 @@ export function Transactions() {
     setFormOpen(true)
   }
 
-  const openEdit = (transaction: TransactionWithRelations) => {
+  const openEdit = useCallback((transaction: TransactionWithRelations) => {
     setEditing(transaction)
     setFormOpen(true)
-  }
+  }, [])
 
   const confirmDeleteTx = () => {
     if (!deletingTx) return
@@ -362,12 +367,20 @@ export function Transactions() {
           <Spinner className="h-6 w-6" />
         </div>
       ) : viewMode === 'calendar' ? (
-        <SpendingCalendar
-          period={period}
-          transactions={transactions}
-          onEdit={openEdit}
-          onDelete={setDeletingTx}
-        />
+        <Suspense
+          fallback={
+            <div className="flex justify-center py-12">
+              <Spinner className="h-6 w-6" />
+            </div>
+          }
+        >
+          <SpendingCalendar
+            period={period}
+            transactions={transactions}
+            onEdit={openEdit}
+            onDelete={setDeletingTx}
+          />
+        </Suspense>
       ) : groupedTransactions.length === 0 ? (
         <Card className="p-4">
           <EmptyState
@@ -391,7 +404,7 @@ export function Transactions() {
           </div>
 
           {groupedTransactions.map((group) => (
-            <div key={group.date}>
+            <div key={group.date} className="cv-auto">
               <div className="mb-1.5 flex items-center justify-between px-1 text-xs font-medium text-slate-500 dark:text-slate-400">
                 <span>{format(new Date(`${group.date}T00:00:00`), 'EEE, d MMM')}</span>
                 <span className="num">

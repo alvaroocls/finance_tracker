@@ -33,8 +33,17 @@ export function lastMonths(count: number, from: Date = new Date()): string[] {
   return Array.from({ length: count }, (_, i) => monthKey(subMonths(from, count - 1 - i)))
 }
 
+const formatDateCache = new Map<string, string>()
+
 export function formatDate(date: string): string {
-  return format(new Date(`${date}T00:00:00`), 'd MMM yyyy', { locale: localeId })
+  const cached = formatDateCache.get(date)
+  if (cached !== undefined) return cached
+  const formatted = format(new Date(`${date}T00:00:00`), 'd MMM yyyy', { locale: localeId })
+  if (formatDateCache.size >= 500) {
+    formatDateCache.clear()
+  }
+  formatDateCache.set(date, formatted)
+  return formatted
 }
 
 export function shiftMonth(period: string, delta: number): string {

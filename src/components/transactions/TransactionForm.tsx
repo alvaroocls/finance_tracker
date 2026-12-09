@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
@@ -13,6 +13,7 @@ import { Select } from '../ui/Select'
 import { Textarea } from '../ui/Textarea'
 import { useAccounts } from '../../hooks/useAccounts'
 import { useCategories } from '../../hooks/useCategories'
+import { useIsMobile } from '../../hooks/useIsMobile'
 import { useSaveTransaction } from '../../hooks/useTransactions'
 import { getCategoryIcon } from '../../lib/categoryIcons'
 import { cn } from '../../lib/cn'
@@ -175,22 +176,22 @@ const AMOUNT_STEPS: Record<TransactionType, Array<{ label: string; delta: number
   ],
 }
 
-function CategoryTile({
+const CategoryTile = memo(function CategoryTile({
   category,
   active,
   onSelect,
 }: {
   category: Category
   active: boolean
-  onSelect: () => void
+  onSelect: (categoryId: string) => void
 }) {
   const Icon = getCategoryIcon(category.name, category.type)
   return (
     <button
       type="button"
-      onClick={onSelect}
+      onClick={() => onSelect(category.id)}
       className={cn(
-        'relative flex cursor-pointer flex-col items-center justify-center gap-1.5 rounded-2xl border p-2.5 text-center transition-all active:scale-95',
+        'relative flex cursor-pointer flex-col items-center justify-center gap-1.5 rounded-2xl border p-2.5 text-center transition-[color,background-color,border-color,transform] active:scale-95',
         active
           ? 'border-blue-400 bg-blue-50/90 text-blue-700 ring-2 ring-blue-500/20 dark:border-blue-400/60 dark:bg-blue-500/15 dark:text-blue-200'
           : 'border-slate-200/80 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50 dark:border-white/10 dark:bg-white/[0.03] dark:text-slate-300 dark:hover:bg-white/[0.07]',
@@ -212,13 +213,15 @@ function CategoryTile({
       </span>
     </button>
   )
-}
+})
 
 export function TransactionForm({ open, onClose, transaction, defaultType }: TransactionFormProps) {
+  const isMobile = useIsMobile()
   const { data: accounts = [] } = useAccounts()
   const { data: categories = [] } = useCategories()
   const save = useSaveTransaction()
   const carouselRef = useRef<HTMLDivElement>(null)
+  const scrollRafRef = useRef<number | null>(null)
   const [activeSlide, setActiveSlide] = useState(0)
 
   const activeAccounts = useMemo(
@@ -363,12 +366,31 @@ export function TransactionForm({ open, onClose, transaction, defaultType }: Tra
     return () => cancelAnimationFrame(frame)
   }, [open, type, transaction, filteredCategories])
 
+  useEffect(() => {
+    return () => {
+      if (scrollRafRef.current !== null) {
+        cancelAnimationFrame(scrollRafRef.current)
+      }
+    }
+  }, [])
+
   const handleCarouselScroll = () => {
-    const el = carouselRef.current
-    if (!el || el.clientWidth === 0) return
-    const next = Math.round(el.scrollLeft / el.clientWidth)
-    if (next !== activeSlide) setActiveSlide(next)
+    if (scrollRafRef.current !== null) return
+    scrollRafRef.current = requestAnimationFrame(() => {
+      scrollRafRef.current = null
+      const el = carouselRef.current
+      if (!el || el.clientWidth === 0) return
+      const next = Math.round(el.scrollLeft / el.clientWidth)
+      setActiveSlide((prev) => (prev === next ? prev : next))
+    })
   }
+
+  const handleSelectCategory = useCallback(
+    (id: string) => {
+      setValue('category_id', id, { shouldValidate: true })
+    },
+    [setValue],
+  )
 
   const scrollToSlide = (index: number) => {
     const el = carouselRef.current
@@ -481,7 +503,7 @@ export function TransactionForm({ open, onClose, transaction, defaultType }: Tra
                   }
                 }}
                 className={cn(
-                  'flex cursor-pointer items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold transition-all active:scale-[0.98]',
+                  'flex cursor-pointer items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold transition-[color,background-color,border-color,transform] active:scale-[0.98]',
                   active
                     ? option.activeClass
                     : 'text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200',
@@ -537,7 +559,7 @@ export function TransactionForm({ open, onClose, transaction, defaultType }: Tra
                   type="button"
                   onClick={() => setFormattedAmount(preset.value)}
                   className={cn(
-                    'num cursor-pointer rounded-xl border px-2 py-2 text-xs font-semibold transition-all active:scale-95',
+                    'num cursor-pointer rounded-xl border px-2 py-2 text-xs font-semibold transition-[color,background-color,border-color,transform] active:scale-95',
                     active
                       ? 'border-blue-400 bg-blue-50 text-blue-700 ring-2 ring-blue-500/15 dark:border-blue-400/60 dark:bg-blue-500/15 dark:text-blue-300'
                       : 'border-slate-200/90 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50 dark:border-white/10 dark:bg-white/5 dark:text-slate-200 dark:hover:bg-white/10',
@@ -560,7 +582,7 @@ export function TransactionForm({ open, onClose, transaction, defaultType }: Tra
                   disabled={disabled}
                   onClick={() => adjustAmount(step.delta)}
                   className={cn(
-                    'num cursor-pointer rounded-xl border px-1.5 py-1.5 text-[11px] font-semibold transition-all active:scale-95 disabled:cursor-not-allowed disabled:opacity-40',
+                    'num cursor-pointer rounded-xl border px-1.5 py-1.5 text-[11px] font-semibold transition-[color,background-color,border-color,transform] active:scale-95 disabled:cursor-not-allowed disabled:opacity-40',
                     isNegative
                       ? 'border-rose-200/80 bg-rose-50/70 text-rose-600 hover:bg-rose-100/70 dark:border-rose-500/20 dark:bg-rose-500/10 dark:text-rose-300 dark:hover:bg-rose-500/20'
                       : 'border-emerald-200/80 bg-emerald-50/70 text-emerald-700 hover:bg-emerald-100/70 dark:border-emerald-500/20 dark:bg-emerald-500/10 dark:text-emerald-300 dark:hover:bg-emerald-500/20',
@@ -655,7 +677,7 @@ export function TransactionForm({ open, onClose, transaction, defaultType }: Tra
                           type="button"
                           onClick={() => setFormattedAdminFee(preset.value)}
                           className={cn(
-                            'num cursor-pointer rounded-lg border px-2 py-0.5 text-[11px] font-semibold transition-all active:scale-95',
+                            'num cursor-pointer rounded-lg border px-2 py-0.5 text-[11px] font-semibold transition-[color,background-color,border-color,transform] active:scale-95',
                             active
                               ? 'border-blue-400 bg-blue-50 text-blue-700 ring-1 ring-blue-500/20 dark:border-blue-400/60 dark:bg-blue-500/15 dark:text-blue-300'
                               : 'border-slate-200/90 bg-white text-slate-600 hover:border-slate-300 hover:bg-slate-50 dark:border-white/10 dark:bg-white/5 dark:text-slate-300 dark:hover:bg-white/10',
@@ -736,62 +758,60 @@ export function TransactionForm({ open, onClose, transaction, defaultType }: Tra
             </div>
             <input id="category_id" type="hidden" {...register('category_id')} />
 
-            <div className="sm:hidden">
-              <div
-                ref={carouselRef}
-                onScroll={handleCarouselScroll}
-                className="no-scrollbar flex snap-x snap-mandatory overflow-x-auto"
-              >
-                {categorySlides.map((slide, slideIndex) => (
-                  <div
-                    key={slideIndex}
-                    className="grid w-full shrink-0 snap-start grid-cols-3 gap-2 p-0.5"
-                  >
-                    {slide.map((category) => (
-                      <CategoryTile
-                        key={category.id}
-                        category={category}
-                        active={categoryId === category.id}
-                        onSelect={() =>
-                          setValue('category_id', category.id, { shouldValidate: true })
-                        }
+            {isMobile ? (
+              <div>
+                <div
+                  ref={carouselRef}
+                  onScroll={handleCarouselScroll}
+                  className="no-scrollbar flex snap-x snap-mandatory overflow-x-auto"
+                >
+                  {categorySlides.map((slide, slideIndex) => (
+                    <div
+                      key={slideIndex}
+                      className="grid w-full shrink-0 snap-start grid-cols-3 gap-2 p-0.5"
+                    >
+                      {slide.map((category) => (
+                        <CategoryTile
+                          key={category.id}
+                          category={category}
+                          active={categoryId === category.id}
+                          onSelect={handleSelectCategory}
+                        />
+                      ))}
+                    </div>
+                  ))}
+                </div>
+                {categorySlides.length > 1 && (
+                  <div className="mt-2 flex items-center justify-center gap-1.5">
+                    {categorySlides.map((_, index) => (
+                      <button
+                        key={index}
+                        type="button"
+                        onClick={() => scrollToSlide(index)}
+                        aria-label={`Category page ${index + 1}`}
+                        className={cn(
+                          'h-1.5 cursor-pointer rounded-full transition-[width,background-color]',
+                          activeSlide === index
+                            ? 'w-5 bg-blue-600 dark:bg-blue-400'
+                            : 'w-1.5 bg-slate-300 dark:bg-white/20',
+                        )}
                       />
                     ))}
                   </div>
+                )}
+              </div>
+            ) : (
+              <div className="grid max-h-56 grid-cols-4 gap-2 overflow-y-auto p-0.5">
+                {filteredCategories.map((category) => (
+                  <CategoryTile
+                    key={category.id}
+                    category={category}
+                    active={categoryId === category.id}
+                    onSelect={handleSelectCategory}
+                  />
                 ))}
               </div>
-              {categorySlides.length > 1 && (
-                <div className="mt-2 flex items-center justify-center gap-1.5">
-                  {categorySlides.map((_, index) => (
-                    <button
-                      key={index}
-                      type="button"
-                      onClick={() => scrollToSlide(index)}
-                      aria-label={`Category page ${index + 1}`}
-                      className={cn(
-                        'h-1.5 cursor-pointer rounded-full transition-all',
-                        activeSlide === index
-                          ? 'w-5 bg-blue-600 dark:bg-blue-400'
-                          : 'w-1.5 bg-slate-300 dark:bg-white/20',
-                      )}
-                    />
-                  ))}
-                </div>
-              )}
-            </div>
-
-            <div className="hidden sm:grid sm:max-h-56 sm:grid-cols-4 sm:gap-2 sm:overflow-y-auto sm:p-0.5">
-              {filteredCategories.map((category) => (
-                <CategoryTile
-                  key={category.id}
-                  category={category}
-                  active={categoryId === category.id}
-                  onSelect={() =>
-                    setValue('category_id', category.id, { shouldValidate: true })
-                  }
-                />
-              ))}
-            </div>
+            )}
 
             {filteredCategories.length === 0 && (
               <p className="text-xs text-slate-400">Add {type} categories in Settings.</p>

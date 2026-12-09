@@ -54,10 +54,33 @@ export function hydrateQueryCache(queryClient: QueryClient): void {
 }
 
 export function setupQueryCachePersistence(queryClient: QueryClient): () => void {
-  let timer: ReturnType<typeof setTimeout> | null = null
+  let dirty = false
+  let debounceTimer: ReturnType<typeof setTimeout> | null = null
+  let idleHandle: number | null = null
 
-  const flush = () => {
-    timer = null
+  const win =
+    typeof window !== 'undefined'
+      ? (window as Window & {
+          requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number
+          cancelIdleCallback?: (id: number) => void
+        })
+      : null
+
+  const clearScheduled = () => {
+    if (debounceTimer !== null) {
+      clearTimeout(debounceTimer)
+      debounceTimer = null
+    }
+    if (idleHandle !== null && win?.cancelIdleCallback) {
+      win.cancelIdleCallback(idleHandle)
+      idleHandle = null
+    }
+  }
+
+  const flushNow = () => {
+    clearScheduled()
+    if (!dirty) return
+    dirty = false
     try {
       const entries: PersistedEntry[] = []
       for (const query of queryClient.getQueryCache().getAll()) {
@@ -77,28 +100,59 @@ export function setupQueryCachePersistence(queryClient: QueryClient): () => void
   }
 
   const scheduleFlush = () => {
-    if (timer !== null) return
-    timer = setTimeout(flush, 600)
+    dirty = true
+    if (debounceTimer !== null) return
+    debounceTimer = setTimeout(() => {
+      debounceTimer = null
+      if (win && typeof win.requestIdleCallback === 'function') {
+        idleHandle = win.requestIdleCallback(flushNow, { timeout: 3000 })
+      } else {
+        flushNow()
+      }
+    }, 1500)
   }
 
   const unsubscribe = queryClient.getQueryCache().subscribe((event) => {
+    if (!shouldPersistKey(event.query.queryKey)) return
+
+    if (event.type === 'removed') {
+      scheduleFlush()
+      return
+    }
     if (
-      event.type === 'updated' ||
-      event.type === 'added' ||
-      event.type === 'removed'
+      event.type === 'updated' &&
+      (event.action.type === 'success' || event.action.type === 'setState')
     ) {
-      if (shouldPersistKey(event.query.queryKey)) {
-        scheduleFlush()
-      }
+      scheduleFlush()
+      return
+    }
+    if (
+      event.type === 'added' &&
+      event.query.state.status === 'success' &&
+      event.query.state.data !== undefined
+    ) {
+      scheduleFlush()
     }
   })
 
+  const handleVisibility = () => {
+    if (document.visibilityState === 'hidden') {
+      flushNow()
+    }
+  }
+
+  if (typeof window !== 'undefined') {
+    window.addEventListener('pagehide', flushNow)
+    document.addEventListener('visibilitychange', handleVisibility)
+  }
+
   return () => {
     unsubscribe()
-    if (timer !== null) {
-      clearTimeout(timer)
-      flush()
+    if (typeof window !== 'undefined') {
+      window.removeEventListener('pagehide', flushNow)
+      document.removeEventListener('visibilitychange', handleVisibility)
     }
+    flushNow()
   }
 }
 

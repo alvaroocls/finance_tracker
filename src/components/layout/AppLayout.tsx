@@ -1,5 +1,5 @@
-import { lazy, Suspense, useState } from 'react'
-import { NavLink, Outlet, useLocation } from 'react-router-dom'
+import { lazy, Suspense, useEffect, useState } from 'react'
+import { NavLink, Outlet } from 'react-router-dom'
 import {
   ArrowLeftRight,
   BarChart3,
@@ -34,6 +34,25 @@ import { useProfile } from '../../hooks/useProfile'
 const TransactionForm = lazy(() =>
   import('../transactions/TransactionForm').then((m) => ({ default: m.TransactionForm })),
 )
+
+const preloadTransactionForm = () => {
+  void import('../transactions/TransactionForm')
+}
+
+const ROUTE_PRELOADERS: Record<string, () => Promise<unknown>> = {
+  '/': () => import('../../pages/Dashboard'),
+  '/transactions': () => import('../../pages/Transactions'),
+  '/accounts': () => import('../../pages/Accounts'),
+  '/bills': () => import('../../pages/Bills'),
+  '/budgets': () => import('../../pages/Budgets'),
+  '/savings': () => import('../../pages/Savings'),
+  '/reports': () => import('../../pages/Reports'),
+  '/settings': () => import('../../pages/Settings'),
+}
+
+function preloadRoute(to: string) {
+  void ROUTE_PRELOADERS[to]?.()
+}
 
 interface NavItem {
   to: string
@@ -103,6 +122,8 @@ function MobileBottomLink({ item }: { item: NavItem }) {
     <NavLink
       to={item.to}
       end={item.end}
+      onTouchStart={() => preloadRoute(item.to)}
+      onPointerEnter={() => preloadRoute(item.to)}
       className={({ isActive }) =>
         cn(
           'flex flex-col items-center gap-1 py-2 text-[10px] font-medium transition-colors',
@@ -133,8 +154,20 @@ export function AppLayout() {
   const { signOut, user, isDemo, resetDemo } = useAuth()
   const { data: profile } = useProfile()
   const { isOnline, pendingCount, failedCount, isSyncing, syncNow, clearFailed } = useOfflineSync()
-  const location = useLocation()
   const [quickAddOpen, setQuickAddOpen] = useState(false)
+
+  useEffect(() => {
+    const win = window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number
+      cancelIdleCallback?: (id: number) => void
+    }
+    if (typeof win.requestIdleCallback === 'function') {
+      const id = win.requestIdleCallback(preloadTransactionForm, { timeout: 2500 })
+      return () => win.cancelIdleCallback?.(id)
+    }
+    const timer = window.setTimeout(preloadTransactionForm, 1500)
+    return () => window.clearTimeout(timer)
+  }, [])
 
   const label = profile?.display_name || user?.email || 'Account'
   const initials =
@@ -154,11 +187,13 @@ export function AppLayout() {
 
         <nav className="mt-8 flex flex-1 flex-col gap-1">
           {DESKTOP_NAV_ITEMS.map((item) => (
-            <NavLink
-              key={item.to}
-              to={item.to}
-              end={item.end}
-              className={({ isActive }) =>
+              <NavLink
+                key={item.to}
+                to={item.to}
+                end={item.end}
+                onTouchStart={() => preloadRoute(item.to)}
+                onPointerEnter={() => preloadRoute(item.to)}
+                className={({ isActive }) =>
                 cn(
                   'group relative flex items-center gap-3 rounded-2xl px-3.5 py-2.5 text-sm font-medium transition-all duration-200',
                   isActive
@@ -199,7 +234,7 @@ export function AppLayout() {
       </aside>
 
       <div className="lg:pl-64">
-        <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-2 border-b border-slate-900/[0.06] bg-white/90 px-3.5 backdrop-blur-xl dark:border-white/[0.08] dark:bg-[#11131b]/90 sm:px-6 lg:border-b-0 lg:bg-[#f3f5f8]/75 lg:px-8 lg:dark:bg-[#0b0d12]/75">
+        <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-2 border-b border-slate-900/[0.06] bg-white/95 px-3.5 dark:border-white/[0.08] dark:bg-[#11131b]/95 sm:px-6 lg:border-b-0 lg:bg-[#f3f5f8]/75 lg:px-8 lg:backdrop-blur-xl lg:dark:bg-[#0b0d12]/75">
           <div className="lg:hidden">
             <Brand compact />
           </div>
@@ -215,6 +250,8 @@ export function AppLayout() {
                   to={item.to}
                   aria-label={item.label}
                   title={item.label}
+                  onTouchStart={() => preloadRoute(item.to)}
+                  onPointerEnter={() => preloadRoute(item.to)}
                   className={({ isActive }) =>
                     cn(
                       'flex h-8 w-8 items-center justify-center rounded-full transition-colors sm:h-9 sm:w-9',
@@ -307,7 +344,7 @@ export function AppLayout() {
               )}
             </div>
           )}
-          <div key={location.pathname} className="animate-rise">
+          <div>
             <Suspense
               fallback={
                 <div className="flex justify-center py-16">
@@ -323,7 +360,7 @@ export function AppLayout() {
 
       <nav
         aria-label="Mobile navigation"
-        className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 items-center border-t border-slate-900/[0.06] bg-white/92 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl dark:border-white/[0.08] dark:bg-[#11131b]/92 lg:hidden"
+        className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 items-center border-t border-slate-900/[0.06] bg-white/97 pb-[env(safe-area-inset-bottom)] dark:border-white/[0.08] dark:bg-[#11131b]/97 lg:hidden"
       >
         <MobileBottomLink item={DESKTOP_NAV_ITEMS[0]} />
         <MobileBottomLink item={DESKTOP_NAV_ITEMS[2]} />
@@ -331,6 +368,8 @@ export function AppLayout() {
           <button
             type="button"
             onClick={() => setQuickAddOpen(true)}
+            onTouchStart={preloadTransactionForm}
+            onPointerEnter={preloadTransactionForm}
             aria-label="Add transaction"
             title="Add transaction"
             className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-full bg-slate-950 text-white shadow-md transition-transform active:scale-95 dark:bg-white dark:text-slate-950"

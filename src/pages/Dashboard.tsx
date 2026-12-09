@@ -177,8 +177,14 @@ export function Dashboard() {
     { enabled: !isInitialLoading && initialTransactions.length < 8 },
   )
 
-  const activeAccountsCount = accounts.filter((account) => !account.archived).length
-  const netWorth = balances.reduce((sum, row) => sum + Number(row.balance), 0)
+  const activeAccountsCount = useMemo(
+    () => accounts.filter((account) => !account.archived).length,
+    [accounts],
+  )
+  const netWorth = useMemo(
+    () => balances.reduce((sum, row) => sum + Number(row.balance), 0),
+    [balances],
+  )
 
   const currentPeriod = useMemo(
     () =>
@@ -395,13 +401,14 @@ export function Dashboard() {
   }, [currentPeriod])
 
   const allPeriodBudgets = useMemo(() => {
+    const categoryMap = new Map(categories.map((item) => [item.id, item]))
     return budgets
       .filter((budget) => budget.period === periodKeyValue && Boolean(budget.category_id))
       .map((budget) => {
         const spent = spentByCategory.get(budget.category_id ?? '') ?? 0
         const amount = Number(budget.amount)
         const percent = amount > 0 ? (spent / amount) * 100 : 0
-        const category = categories.find((item) => item.id === budget.category_id)
+        const category = budget.category_id ? categoryMap.get(budget.category_id) : undefined
         return {
           id: budget.id,
           categoryId: budget.category_id ?? '',
@@ -442,9 +449,24 @@ export function Dashboard() {
       .sort((a, b) => a.dueDate.localeCompare(b.dueDate))
   }, [periodsReady, recurringData?.items, periodKeyValue, period])
 
-  const recent =
-    initialTransactions.length >= 6 ? initialTransactions.slice(0, 6) : recentFallback
+  const recent = useMemo(
+    () => (initialTransactions.length >= 6 ? initialTransactions.slice(0, 6) : recentFallback),
+    [initialTransactions, recentFallback],
+  )
   const recentGroups = useMemo(() => groupTransactionsByDate(recent), [recent])
+
+  const handleSelectCategory = useCallback((slice: DailyCategorySlice) => {
+    setChartDetail({
+      kind: 'category',
+      id: slice.id,
+      name: slice.name,
+      color: slice.color,
+    })
+  }, [])
+
+  const handleSelectDay = useCallback((date: string) => {
+    setChartDetail({ kind: 'day', date })
+  }, [])
 
   return (
     <div>
@@ -552,14 +574,7 @@ export function Dashboard() {
               isDark={isDark}
               money={money}
               compactMoney={compactMoney}
-              onSelectCategory={(slice) =>
-                setChartDetail({
-                  kind: 'category',
-                  id: slice.id,
-                  name: slice.name,
-                  color: slice.color,
-                })
-              }
+              onSelectCategory={handleSelectCategory}
             />
           </Suspense>
         </div>
@@ -731,7 +746,7 @@ export function Dashboard() {
             onShowAllCategories={showAllDailyCategories}
             onExcludeBills={excludeBillsDailyCategories}
             hasBillCategory={defaultBillIds.length > 0}
-            onSelectDay={(date) => setChartDetail({ kind: 'day', date })}
+            onSelectDay={handleSelectDay}
             periodTransactions={currentPeriod}
             hideAmount={!showBalances}
           />

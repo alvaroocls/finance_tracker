@@ -1,3 +1,4 @@
+import { memo } from 'react'
 import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, Pencil, Trash2 } from 'lucide-react'
 import { Badge } from '../ui/Badge'
 import { getCategoryIcon } from '../../lib/categoryIcons'
@@ -14,7 +15,7 @@ interface TransactionItemProps {
   onDelete?: (transaction: TransactionWithRelations) => void
 }
 
-export function TransactionItem({
+export const TransactionItem = memo(function TransactionItem({
   transaction,
   hideAmount = false,
   hideDate = false,
@@ -45,7 +46,7 @@ export function TransactionItem({
       : 'bg-rose-500/12 text-rose-600 dark:bg-rose-500/15 dark:text-rose-400'
 
   const amountText = hideAmount ? '••••••' : `${amountPrefix}${formatIDR(transaction.amount)}`
-  const formattedDate = formatDate(transaction.date)
+  const formattedDate = hideDate ? '' : formatDate(transaction.date)
   const isPendingSync = transaction.id.startsWith('offline-')
   const useCategoryStyle = !isTransfer && Boolean(transaction.category)
   const categoryColor = transaction.category?.color || '#94a3b8'
@@ -191,4 +192,4 @@ export function TransactionItem({
       )}
     </div>
   )
-}
+})

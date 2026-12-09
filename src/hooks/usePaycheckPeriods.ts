@@ -69,13 +69,21 @@ export function usePaycheckPeriods() {
     () => periodsForSelection(salaryDates, today, 12, 1, options, customPeriods),
     [salaryDates, today, options, customPeriods],
   )
+  const periodByKey = useMemo(
+    () => new Map(periods.map((item) => [periodKey(item), item])),
+    [periods],
+  )
   const current = useMemo(
     () => currentPaycheckPeriod(salaryDates, today, options, customPeriods),
     [salaryDates, today, options, customPeriods],
   )
   const resolve = useCallback(
-    (key: string) => periodForKey(key, salaryDates, today, options, customPeriods),
-    [salaryDates, today, options, customPeriods],
+    (key: string) => {
+      const existing = periodByKey.get(key)
+      if (existing) return existing
+      return periodForKey(key, salaryDates, today, options, customPeriods)
+    },
+    [periodByKey, salaryDates, today, options, customPeriods],
   )
 
   const isLoading = (cycleMode === 'auto' && salaryLoading) || customPeriodsLoading

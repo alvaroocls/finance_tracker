@@ -337,7 +337,7 @@ export function Bills() {
                     zIndex: index + 1,
                   }}
                   className={cn(
-                    'relative cursor-pointer rounded-[24px] px-4 py-4 pb-6 text-white shadow-[0_-4px_16px_rgba(0,0,0,0.14)] ring-1 ring-inset ring-white/18 transition-all duration-200',
+                    'relative cursor-pointer rounded-[24px] px-4 py-4 pb-6 text-white shadow-[0_-4px_16px_rgba(0,0,0,0.14)] ring-1 ring-inset ring-white/18 transition-[margin,opacity] duration-200',
                     index > 0 && '-mt-3',
                     isExpanded && !isLast && 'mb-3',
                     !item.active && 'opacity-80',
@@ -365,7 +365,7 @@ export function Bills() {
                       </p>
                       <span
                         className={cn(
-                          'mt-1 inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold backdrop-blur-xs',
+                          'mt-1 inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold',
                           badge.isDone
                             ? 'bg-emerald-950/50 text-emerald-200'
                             : 'bg-black/35 text-white',
@@ -410,7 +410,7 @@ export function Bills() {
                         onClick={() =>
                           toggleRecurring.mutate({ id: item.id, active: !item.active })
                         }
-                        className="inline-flex cursor-pointer items-center gap-1 rounded-full bg-white/20 px-3 py-1.5 text-xs font-semibold text-white backdrop-blur-xs transition-colors hover:bg-white/30"
+                        className="inline-flex cursor-pointer items-center gap-1 rounded-full bg-white/20 px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-white/30"
                       >
                         {item.active ? (
                           <>
@@ -425,14 +425,14 @@ export function Bills() {
                       <button
                         type="button"
                         onClick={() => openEdit(item)}
-                        className="inline-flex cursor-pointer items-center gap-1 rounded-full bg-white/20 px-3 py-1.5 text-xs font-semibold text-white backdrop-blur-xs transition-colors hover:bg-white/30"
+                        className="inline-flex cursor-pointer items-center gap-1 rounded-full bg-white/20 px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-white/30"
                       >
                         <Pencil className="h-3.5 w-3.5" /> Edit
                       </button>
                       <button
                         type="button"
                         onClick={() => setDeleting(item)}
-                        className="inline-flex cursor-pointer items-center gap-1 rounded-full bg-black/30 px-3 py-1.5 text-xs font-semibold text-white backdrop-blur-xs transition-colors hover:bg-rose-600/80"
+                        className="inline-flex cursor-pointer items-center gap-1 rounded-full bg-black/30 px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-rose-600/80"
                       >
                         <Trash2 className="h-3.5 w-3.5" /> Delete
                       </button>

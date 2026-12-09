@@ -155,7 +155,7 @@ export function Accounts() {
           zIndex: inStack ? index + 1 : undefined,
         }}
         className={cn(
-          'relative flex min-h-[196px] flex-col justify-between overflow-hidden rounded-[24px] p-5 text-white shadow-[0_-6px_22px_rgba(15,23,42,0.18),0_14px_30px_-12px_rgba(15,23,42,0.28)] ring-1 ring-inset ring-white/20 transition-all duration-300',
+          'relative flex min-h-[196px] flex-col justify-between overflow-hidden rounded-[24px] p-5 text-white shadow-[0_-6px_22px_rgba(15,23,42,0.18),0_14px_30px_-12px_rgba(15,23,42,0.28)] ring-1 ring-inset ring-white/20 transition-[margin,transform] duration-200',
           inStack && 'cursor-pointer',
           inStack && index > 0 && '-mt-24',
           inStack && isSelected && !isLast && 'mb-28 -translate-y-1',
@@ -179,7 +179,7 @@ export function Accounts() {
 
         <div className="relative flex items-start justify-between gap-3">
           <div className="flex min-w-0 items-center gap-2.5">
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/15 backdrop-blur-xs ring-1 ring-white/20">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/18 ring-1 ring-white/20">
               <Icon className="h-[18px] w-[18px] text-white" />
             </span>
             <div className="min-w-0">
@@ -192,7 +192,7 @@ export function Accounts() {
             </div>
           </div>
 
-          <span className="num shrink-0 rounded-full bg-black/45 px-3 py-1 text-sm font-bold text-white backdrop-blur-md ring-1 ring-white/15">
+          <span className="num shrink-0 rounded-full bg-black/50 px-3 py-1 text-sm font-bold text-white ring-1 ring-white/15">
             {money(balance)}
           </span>
         </div>
@@ -213,7 +213,7 @@ export function Accounts() {
             <button
               type="button"
               onClick={() => openEdit(account)}
-              className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full bg-white/18 text-white backdrop-blur-xs transition-colors hover:bg-white/30"
+              className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full bg-white/18 text-white transition-colors hover:bg-white/30"
               aria-label="Edit account"
               title="Edit"
             >
@@ -222,7 +222,7 @@ export function Accounts() {
             <button
               type="button"
               onClick={() => handleToggleArchive(account)}
-              className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full bg-white/18 text-white backdrop-blur-xs transition-colors hover:bg-white/30"
+              className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full bg-white/18 text-white transition-colors hover:bg-white/30"
               aria-label={account.archived ? 'Restore account' : 'Archive account'}
               title={account.archived ? 'Restore' : 'Archive'}
             >
@@ -235,7 +235,7 @@ export function Accounts() {
             <button
               type="button"
               onClick={() => setDeleting(account)}
-              className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full bg-black/30 text-white backdrop-blur-xs transition-colors hover:bg-rose-600/80"
+              className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full bg-black/30 text-white transition-colors hover:bg-rose-600/80"
               aria-label="Delete account"
               title="Delete"
             >
