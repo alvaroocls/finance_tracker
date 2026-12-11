@@ -2,6 +2,7 @@ export type AccountType = 'cash' | 'bank' | 'ewallet' | 'credit_card'
 export type CategoryType = 'income' | 'expense'
 export type TransactionType = 'income' | 'expense' | 'transfer'
 export type CycleMode = 'auto' | 'fixed_day' | 'calendar'
+export type PendingTransactionStatus = 'pending' | 'approved' | 'dismissed'
 
 export interface Profile {
   id: string
@@ -129,6 +130,25 @@ export interface RecurringTransactionWithRelations
   account: Pick<Account, 'id' | 'name'> | null
   category: Pick<Category, 'id' | 'name' | 'color'> | null
   transfer_account: Pick<Account, 'id' | 'name'> | null
+}
+
+export interface PendingTransaction {
+  id: string
+  user_id: string
+  source: string
+  external_id: string | null
+  status: PendingTransactionStatus
+  type: TransactionType
+  amount: number | null
+  date: string
+  merchant: string | null
+  note: string | null
+  account_hint: string | null
+  raw_sender: string | null
+  raw_subject: string | null
+  raw_snippet: string | null
+  created_at: string
+  updated_at: string
 }
 
 export const ACCOUNT_TYPE_LABELS: Record<AccountType, string> = {

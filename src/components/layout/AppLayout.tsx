@@ -29,6 +29,7 @@ import { cn } from '../../lib/cn'
 import { useAuth } from '../../context/AuthContext'
 import { useTheme } from '../../context/ThemeContext'
 import { useOfflineSync } from '../../hooks/useOfflineSync'
+import { usePendingTransactions } from '../../hooks/usePendingTransactions'
 import { useProfile } from '../../hooks/useProfile'
 
 const TransactionForm = lazy(() =>
@@ -117,7 +118,7 @@ function ThemeToggle({ className }: { className?: string }) {
   )
 }
 
-function MobileBottomLink({ item }: { item: NavItem }) {
+function MobileBottomLink({ item, hasDot = false }: { item: NavItem; hasDot?: boolean }) {
   return (
     <NavLink
       to={item.to}
@@ -137,11 +138,17 @@ function MobileBottomLink({ item }: { item: NavItem }) {
         <>
           <span
             className={cn(
-              'flex h-7 w-11 items-center justify-center rounded-full transition-colors',
+              'relative flex h-7 w-11 items-center justify-center rounded-full transition-colors',
               isActive && 'bg-slate-950/[0.07] dark:bg-white/12',
             )}
           >
             <item.icon className="h-5 w-5" />
+            {hasDot && (
+              <span
+                aria-hidden="true"
+                className="absolute right-2 top-1 h-2 w-2 rounded-full bg-amber-500 ring-2 ring-white dark:ring-[#11131b]"
+              />
+            )}
           </span>
           <span className="truncate px-0.5">{item.label}</span>
         </>
@@ -153,6 +160,8 @@ function MobileBottomLink({ item }: { item: NavItem }) {
 export function AppLayout() {
   const { signOut, user, isDemo, resetDemo } = useAuth()
   const { data: profile } = useProfile()
+  const { data: pendingData } = usePendingTransactions()
+  const pendingReviewCount = pendingData?.items.length ?? 0
   const { isOnline, pendingCount, failedCount, isSyncing, syncNow, clearFailed } = useOfflineSync()
   const [quickAddOpen, setQuickAddOpen] = useState(false)
 
@@ -203,7 +212,12 @@ export function AppLayout() {
               }
             >
               <item.icon className="h-[18px] w-[18px]" />
-              {item.label}
+              <span className="flex-1">{item.label}</span>
+              {item.to === '/transactions' && pendingReviewCount > 0 && (
+                <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] font-semibold text-amber-700 dark:bg-amber-500/20 dark:text-amber-300">
+                  {pendingReviewCount}
+                </span>
+              )}
             </NavLink>
           ))}
         </nav>
@@ -363,7 +377,7 @@ export function AppLayout() {
         className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 items-center border-t border-slate-900/[0.06] bg-white/97 pb-[env(safe-area-inset-bottom)] dark:border-white/[0.08] dark:bg-[#11131b]/97 lg:hidden"
       >
         <MobileBottomLink item={DESKTOP_NAV_ITEMS[0]} />
-        <MobileBottomLink item={DESKTOP_NAV_ITEMS[2]} />
+        <MobileBottomLink item={DESKTOP_NAV_ITEMS[2]} hasDot={pendingReviewCount > 0} />
         <div className="flex items-center justify-center py-1">
           <button
             type="button"

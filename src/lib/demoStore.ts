@@ -21,12 +21,15 @@ import type {
   Budget,
   Category,
   CustomPeriod,
+  PendingTransaction,
+  PendingTransactionStatus,
   Profile,
   RecurringTransaction,
   RecurringTransactionWithRelations,
   SavingsContribution,
   SavingsGoal,
   Transaction,
+  TransactionType,
   TransactionWithRelations,
 } from './types'
 
@@ -46,6 +49,8 @@ interface DemoState {
   savingsContributions: SavingsContribution[]
   recurringTransactions: RecurringTransaction[]
   customPeriods: CustomPeriod[]
+  pendingTransactions?: PendingTransaction[]
+  ingestToken?: string
 }
 
 let idCounter = 0
@@ -473,6 +478,45 @@ function createSeedState(): DemoState {
     },
   ]
 
+  const pendingTransactions: PendingTransaction[] = [
+    {
+      id: 'demo-pending-1',
+      user_id: DEMO_USER_ID,
+      source: 'gmail',
+      external_id: 'demo-gmail-1',
+      status: 'pending',
+      type: 'expense',
+      amount: 42_000,
+      date: todayStr,
+      merchant: 'Kopi Kenangan',
+      note: 'Pembayaran QRIS Kopi Kenangan',
+      account_hint: 'BCA',
+      raw_sender: 'bca@bca.co.id',
+      raw_subject: 'Notifikasi Transaksi QRIS BCA Rp 42.000',
+      raw_snippet: 'Transaksi QRIS sebesar Rp 42.000,00 di Kopi Kenangan telah berhasil.',
+      created_at: nowIso,
+      updated_at: nowIso,
+    },
+    {
+      id: 'demo-pending-2',
+      user_id: DEMO_USER_ID,
+      source: 'gmail',
+      external_id: 'demo-gmail-2',
+      status: 'pending',
+      type: 'expense',
+      amount: 28_500,
+      date: todayStr,
+      merchant: 'GoRide',
+      note: 'GoPay trip receipt',
+      account_hint: 'GoPay',
+      raw_sender: 'no-reply@gojek.com',
+      raw_subject: 'Your GoRide receipt - Rp28.500',
+      raw_snippet: 'Thanks for riding with Gojek! Total paid Rp28.500 via GoPay.',
+      created_at: nowIso,
+      updated_at: nowIso,
+    },
+  ]
+
   return {
     profile: {
       id: DEMO_USER_ID,
@@ -491,6 +535,8 @@ function createSeedState(): DemoState {
     savingsContributions,
     recurringTransactions,
     customPeriods: [],
+    pendingTransactions,
+    ingestToken: 'demo-token-000000000000000000000000',
   }
 }
 
@@ -1140,4 +1186,83 @@ export function demoDeleteCustomPeriod(payload: DeleteCustomPeriodInput): string
   }
   writeState(state)
   return payload.source_key ?? ''
+}
+
+// ---------------------------------------------------------------------------
+// Pending transactions & ingest token
+// ---------------------------------------------------------------------------
+
+export function demoGetPendingTransactions(): PendingTransaction[] {
+  const state = readState()
+  return (state.pendingTransactions ?? [])
+    .filter((item) => item.status === 'pending')
+    .sort((a, b) => b.date.localeCompare(a.date) || b.created_at.localeCompare(a.created_at))
+}
+
+export function demoUpdatePendingStatus(id: string, status: PendingTransactionStatus): void {
+  const state = readState()
+  const nowIso = new Date().toISOString()
+  state.pendingTransactions = (state.pendingTransactions ?? []).map((item) =>
+    item.id === id ? { ...item, status, updated_at: nowIso } : item,
+  )
+  writeState(state)
+}
+
+export interface DemoIngestPendingInput {
+  source?: string
+  external_id?: string | null
+  type?: TransactionType
+  amount?: number | null
+  date?: string
+  merchant?: string | null
+  note?: string | null
+  account_hint?: string | null
+  raw_sender?: string | null
+  raw_subject?: string | null
+  raw_snippet?: string | null
+}
+
+export function demoIngestPendingTransaction(input: DemoIngestPendingInput): PendingTransaction {
+  const state = readState()
+  const nowIso = new Date().toISOString()
+  const item: PendingTransaction = {
+    id: nextDemoId('demo-pending'),
+    user_id: DEMO_USER_ID,
+    source: input.source ?? 'gmail',
+    external_id: input.external_id ?? null,
+    status: 'pending',
+    type: input.type ?? 'expense',
+    amount: input.amount ?? null,
+    date: input.date ?? todayISO(),
+    merchant: input.merchant ?? null,
+    note: input.note ?? null,
+    account_hint: input.account_hint ?? null,
+    raw_sender: input.raw_sender ?? null,
+    raw_subject: input.raw_subject ?? null,
+    raw_snippet: input.raw_snippet ?? null,
+    created_at: nowIso,
+    updated_at: nowIso,
+  }
+  state.pendingTransactions = [item, ...(state.pendingTransactions ?? [])]
+  writeState(state)
+  return item
+}
+
+export function demoGetIngestToken(): string {
+  const state = readState()
+  if (state.ingestToken) return state.ingestToken
+  const token = 'demo-token-000000000000000000000000'
+  state.ingestToken = token
+  writeState(state)
+  return token
+}
+
+export function demoRotateIngestToken(): string {
+  const state = readState()
+  const bytes = new Uint8Array(24)
+  crypto.getRandomValues(bytes)
+  const token = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('')
+  state.ingestToken = token
+  writeState(state)
+  return token
 }

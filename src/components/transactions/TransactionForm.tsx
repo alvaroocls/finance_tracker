@@ -3,24 +3,41 @@ import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { addDays } from 'date-fns'
-import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, Check, X } from 'lucide-react'
+import {
+  ArrowDownLeft,
+  ArrowLeftRight,
+  ArrowUpRight,
+  Check,
+  Mail,
+  RefreshCw,
+  Sparkles,
+  X,
+} from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '../ui/Button'
 import { Input } from '../ui/Input'
 import { Label } from '../ui/Label'
 import { Modal } from '../ui/Modal'
 import { Select } from '../ui/Select'
+import { Spinner } from '../ui/Spinner'
 import { Textarea } from '../ui/Textarea'
 import { useAccounts } from '../../hooks/useAccounts'
 import { useCategories } from '../../hooks/useCategories'
 import { useIsMobile } from '../../hooks/useIsMobile'
+import { usePendingClassification } from '../../hooks/usePendingTransactions'
 import { useSaveTransaction } from '../../hooks/useTransactions'
 import { getCategoryIcon } from '../../lib/categoryIcons'
 import { cn } from '../../lib/cn'
 import { isoDate, looksLikeSalary, todayISO } from '../../lib/dates'
 import { getDefaultAccountId } from '../../lib/defaultAccount'
+import { matchPendingAccount, matchPendingCategory } from '../../lib/geminiClassify'
 import { formatAmountElement, formatIDR, formatNumber, parseAmount } from '../../lib/money'
-import type { Category, TransactionType, TransactionWithRelations } from '../../lib/types'
+import type {
+  Category,
+  PendingTransaction,
+  TransactionType,
+  TransactionWithRelations,
+} from '../../lib/types'
 
 const schema = z
   .object({
@@ -72,6 +89,8 @@ interface TransactionFormProps {
   open: boolean
   onClose: () => void
   transaction?: TransactionWithRelations | null
+  pendingTransaction?: PendingTransaction | null
+  onPendingApproved?: (id: string) => void
   defaultType?: TransactionType
 }
 
@@ -215,7 +234,14 @@ const CategoryTile = memo(function CategoryTile({
   )
 })
 
-export function TransactionForm({ open, onClose, transaction, defaultType }: TransactionFormProps) {
+export function TransactionForm({
+  open,
+  onClose,
+  transaction,
+  pendingTransaction,
+  onPendingApproved,
+  defaultType,
+}: TransactionFormProps) {
   const isMobile = useIsMobile()
   const { data: accounts = [] } = useAccounts()
   const { data: categories = [] } = useCategories()
@@ -223,6 +249,8 @@ export function TransactionForm({ open, onClose, transaction, defaultType }: Tra
   const carouselRef = useRef<HTMLDivElement>(null)
   const scrollRafRef = useRef<number | null>(null)
   const [activeSlide, setActiveSlide] = useState(0)
+  const appliedAiRef = useRef<{ id: string; updatedAt: number } | null>(null)
+  const manualClassifyRef = useRef(false)
 
   const activeAccounts = useMemo(
     () =>
@@ -241,11 +269,13 @@ export function TransactionForm({ open, onClose, transaction, defaultType }: Tra
     reset,
     watch,
     setValue,
-    formState: { errors },
+    formState: { errors, isDirty },
   } = useForm<FormValues>({
     resolver: zodResolver(schema),
     defaultValues: EMPTY_VALUES,
   })
+  const isDirtyRef = useRef(isDirty)
+  isDirtyRef.current = isDirty
 
   const type = watch('type')
   const rawAmount = watch('amount')
@@ -275,8 +305,22 @@ export function TransactionForm({ open, onClose, transaction, defaultType }: Tra
   const today = todayISO()
   const yesterday = isoDate(addDays(new Date(), -1))
 
+  const isReviewingPending = Boolean(pendingTransaction && !transaction)
+  const aiQuery = usePendingClassification(
+    open && isReviewingPending ? pendingTransaction : null,
+    activeAccounts,
+    categories,
+  )
+
   useEffect(() => {
-    if (!open) return
+    if (!open) {
+      appliedAiRef.current = null
+      manualClassifyRef.current = false
+      return
+    }
+    appliedAiRef.current = null
+    manualClassifyRef.current = false
+    isDirtyRef.current = false
     if (transaction) {
       reset({
         type: transaction.type,
@@ -289,6 +333,27 @@ export function TransactionForm({ open, onClose, transaction, defaultType }: Tra
         admin_fee_category_id: '',
         note: transaction.note ?? '',
       })
+    } else if (pendingTransaction) {
+      const matchedAccountId = matchPendingAccount(pendingTransaction.account_hint, activeAccounts)
+      const matchedCategoryId = matchPendingCategory(pendingTransaction, categories)
+      const parsedAmount =
+        pendingTransaction.amount !== null && Number(pendingTransaction.amount) > 0
+          ? formatNumber(Number(pendingTransaction.amount))
+          : ''
+      reset({
+        ...EMPTY_VALUES,
+        type: pendingTransaction.type,
+        amount: parsedAmount,
+        date: pendingTransaction.date || todayISO(),
+        account_id: matchedAccountId,
+        category_id: matchedCategoryId,
+        admin_fee_category_id: defaultAdminFeeCategoryId,
+        note:
+          pendingTransaction.note?.trim() ||
+          pendingTransaction.merchant?.trim() ||
+          pendingTransaction.raw_subject?.trim() ||
+          '',
+      })
     } else {
       reset({
         ...EMPTY_VALUES,
@@ -297,7 +362,50 @@ export function TransactionForm({ open, onClose, transaction, defaultType }: Tra
         admin_fee_category_id: defaultAdminFeeCategoryId,
       })
     }
-  }, [open, transaction, defaultType, defaultAdminFeeCategoryId, reset])
+    // Intentionally omit activeAccounts/categories so background refetches don't reset edits.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, transaction, pendingTransaction, defaultType, defaultAdminFeeCategoryId, reset])
+
+  useEffect(() => {
+    if (!open || !isReviewingPending || !pendingTransaction || !aiQuery.data) return
+    if (
+      appliedAiRef.current?.id === pendingTransaction.id &&
+      appliedAiRef.current.updatedAt === aiQuery.dataUpdatedAt
+    ) {
+      return
+    }
+
+    appliedAiRef.current = { id: pendingTransaction.id, updatedAt: aiQuery.dataUpdatedAt }
+    const shouldApply = manualClassifyRef.current || !isDirtyRef.current
+    manualClassifyRef.current = false
+    if (!shouldApply) return
+
+    const result = aiQuery.data
+    setValue('type', result.type, { shouldValidate: true })
+    if (result.amount !== null) {
+      setValue('amount', formatNumber(result.amount), { shouldValidate: true })
+    }
+    if (result.date) {
+      setValue('date', result.date, { shouldValidate: true })
+    }
+    if (result.account_id) {
+      setValue('account_id', result.account_id, { shouldValidate: true })
+    }
+    if (result.type === 'transfer') {
+      setValue('category_id', '')
+      if (result.transfer_account_id) {
+        setValue('transfer_account_id', result.transfer_account_id, { shouldValidate: true })
+      }
+    } else {
+      setValue('transfer_account_id', '')
+      if (result.category_id) {
+        setValue('category_id', result.category_id, { shouldValidate: true })
+      }
+    }
+    if (result.note) {
+      setValue('note', result.note)
+    }
+  }, [open, isReviewingPending, pendingTransaction, aiQuery.data, aiQuery.dataUpdatedAt, setValue])
 
   useEffect(() => {
     if (!open || transaction) return
@@ -351,10 +459,16 @@ export function TransactionForm({ open, onClose, transaction, defaultType }: Tra
 
   useEffect(() => {
     if (!open) return
-    const selectedIndex =
-      transaction?.category_id && type === transaction.type
-        ? filteredCategories.findIndex((category) => category.id === transaction.category_id)
-        : -1
+    const targetCategoryId =
+      categoryId ||
+      (transaction && type === transaction.type
+        ? transaction.category_id
+        : pendingTransaction && type === pendingTransaction.type
+          ? matchPendingCategory(pendingTransaction, categories)
+          : null)
+    const selectedIndex = targetCategoryId
+      ? filteredCategories.findIndex((category) => category.id === targetCategoryId)
+      : -1
     const targetSlide = selectedIndex >= 0 ? Math.floor(selectedIndex / 3) : 0
     const frame = requestAnimationFrame(() => {
       const el = carouselRef.current
@@ -364,7 +478,7 @@ export function TransactionForm({ open, onClose, transaction, defaultType }: Tra
       setActiveSlide(targetSlide)
     })
     return () => cancelAnimationFrame(frame)
-  }, [open, type, transaction, filteredCategories])
+  }, [open, type, categoryId, transaction, pendingTransaction, categories, filteredCategories])
 
   useEffect(() => {
     return () => {
@@ -452,15 +566,20 @@ export function TransactionForm({ open, onClose, transaction, defaultType }: Tra
       },
       {
         onSuccess: (result) => {
+          if (isReviewingPending && pendingTransaction) {
+            onPendingApproved?.(pendingTransaction.id)
+          }
           if (result?.queued) {
             toast.info('Saved offline — will sync when online')
           } else {
             toast.success(
               transaction
                 ? 'Transaction updated'
-                : hasAdminFee
-                  ? 'Transfer & admin fee added'
-                  : 'Transaction added',
+                : isReviewingPending
+                  ? 'Transaction approved & logged'
+                  : hasAdminFee
+                    ? 'Transfer & admin fee added'
+                    : 'Transaction added',
             )
           }
           onClose()
@@ -474,19 +593,92 @@ export function TransactionForm({ open, onClose, transaction, defaultType }: Tra
     <Modal
       open={open}
       onClose={onClose}
-      title={transaction ? 'Edit transaction' : 'Add transaction'}
+      title={
+        transaction
+          ? 'Edit transaction'
+          : isReviewingPending
+            ? 'Review transaction'
+            : 'Add transaction'
+      }
       footer={
         <>
           <Button variant="outline" onClick={onClose}>
             Cancel
           </Button>
           <Button type="submit" form="transaction-form" disabled={save.isPending}>
-            {save.isPending ? 'Saving…' : 'Save'}
+            {save.isPending ? 'Saving…' : isReviewingPending ? 'Approve & save' : 'Save'}
           </Button>
         </>
       }
     >
       <form id="transaction-form" onSubmit={onSubmit} className="space-y-4">
+        {isReviewingPending && pendingTransaction && (
+          <div className="rounded-2xl border border-amber-200/80 bg-amber-50/75 p-3 text-xs dark:border-amber-500/25 dark:bg-amber-500/10">
+            <div className="flex items-start gap-2">
+              <Mail className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-300" />
+              <div className="min-w-0 flex-1 space-y-0.5">
+                <p className="truncate font-semibold text-amber-950 dark:text-amber-100">
+                  {pendingTransaction.raw_subject || pendingTransaction.merchant || 'Detected email'}
+                </p>
+                {pendingTransaction.raw_sender && (
+                  <p className="truncate text-[11px] text-amber-800/80 dark:text-amber-200/80">
+                    From: {pendingTransaction.raw_sender}
+                  </p>
+                )}
+                {pendingTransaction.raw_snippet && (
+                  <p className="line-clamp-2 pt-0.5 text-[11px] text-amber-900/75 dark:text-amber-200/70">
+                    {pendingTransaction.raw_snippet}
+                  </p>
+                )}
+              </div>
+            </div>
+
+            <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-amber-200/60 pt-2 dark:border-amber-500/20">
+              {aiQuery.isFetching ? (
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-amber-800 dark:text-amber-200">
+                  <Spinner className="h-3 w-3" /> Classifying with Gemini…
+                </span>
+              ) : aiQuery.data ? (
+                <>
+                  <span className="inline-flex min-w-0 flex-1 items-center gap-1.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
+                    <Sparkles className="h-3.5 w-3.5 shrink-0" />
+                    <span className="truncate">
+                      Auto-classified by Gemini
+                      {aiQuery.data.reason ? ` — ${aiQuery.data.reason}` : ''}
+                    </span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      manualClassifyRef.current = true
+                      void aiQuery.refetch()
+                    }}
+                    className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold text-amber-900 transition-colors hover:bg-amber-200/60 dark:text-amber-200 dark:hover:bg-amber-500/20"
+                  >
+                    <RefreshCw className="h-3 w-3" /> Re-run
+                  </button>
+                </>
+              ) : (
+                <>
+                  <span className="min-w-0 flex-1 truncate text-[11px] text-rose-600 dark:text-rose-300">
+                    {aiQuery.error instanceof Error ? aiQuery.error.message : ''}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      manualClassifyRef.current = true
+                      void aiQuery.refetch()
+                    }}
+                    className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-lg bg-amber-900/10 px-2.5 py-1 text-[11px] font-semibold text-amber-950 transition-colors hover:bg-amber-900/15 dark:bg-amber-400/15 dark:text-amber-100 dark:hover:bg-amber-400/25"
+                  >
+                    <Sparkles className="h-3 w-3" />{' '}
+                    {aiQuery.isError ? 'Retry AI' : 'Auto-classify with AI'}
+                  </button>
+                </>
+              )}
+            </div>
+          </div>
+        )}
         <div className="grid grid-cols-3 gap-1 rounded-2xl bg-slate-100/90 p-1 dark:bg-white/5">
           {TYPE_OPTIONS.map((option) => {
             const active = type === option.value

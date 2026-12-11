@@ -24,17 +24,22 @@ import { PageHeader } from '../components/ui/PageHeader'
 import { PeriodPicker } from '../components/ui/PeriodPicker'
 import { Select } from '../components/ui/Select'
 import { Spinner } from '../components/ui/Spinner'
+import { PendingReviewSection } from '../components/transactions/PendingReviewSection'
 import { TransactionItem } from '../components/transactions/TransactionItem'
 import { cn } from '../lib/cn'
 import { groupTransactionsByDate } from '../lib/transactions'
 import { useAccounts } from '../hooks/useAccounts'
 import { useCategories } from '../hooks/useCategories'
+import {
+  useMarkPendingStatus,
+  usePendingTransactions,
+} from '../hooks/usePendingTransactions'
 import { useRecurringTransactions } from '../hooks/useRecurring'
 import { useDeleteTransaction, useTransactions } from '../hooks/useTransactions'
 import { usePaycheckPeriods } from '../hooks/usePaycheckPeriods'
 import { formatDate, periodDaysElapsed, periodLabel, todayISO } from '../lib/dates'
 import { formatCompact, formatIDR } from '../lib/money'
-import type { TransactionType, TransactionWithRelations } from '../lib/types'
+import type { PendingTransaction, TransactionType, TransactionWithRelations } from '../lib/types'
 
 const TransactionForm = lazy(() =>
   import('../components/transactions/TransactionForm').then((m) => ({
@@ -64,12 +69,16 @@ export function Transactions() {
   const [viewMode, setViewMode] = useState<'list' | 'calendar'>('list')
   const [formOpen, setFormOpen] = useState(false)
   const [editing, setEditing] = useState<TransactionWithRelations | null>(null)
+  const [reviewingPending, setReviewingPending] = useState<PendingTransaction | null>(null)
+  const [dismissingPendingId, setDismissingPendingId] = useState<string | null>(null)
   const [deletingTx, setDeletingTx] = useState<TransactionWithRelations | null>(null)
   const [summaryDetail, setSummaryDetail] = useState<'income' | 'expense' | null>(null)
 
   const { data: accounts = [] } = useAccounts()
   const { data: categories = [] } = useCategories()
   const deleteTransaction = useDeleteTransaction()
+  const { data: pendingData } = usePendingTransactions()
+  const markPendingStatus = useMarkPendingStatus()
   const { data: recurringData } = useRecurringTransactions()
   const { periods, currentKey, resolve, isReady: periodsReady } = usePaycheckPeriods()
 
@@ -146,15 +155,40 @@ export function Transactions() {
     (item) => item.active && item.last_logged_period !== currentKey,
   ).length
 
+  const pendingItems = pendingData?.items ?? []
+
   const openCreate = () => {
     setEditing(null)
+    setReviewingPending(null)
     setFormOpen(true)
   }
 
   const openEdit = useCallback((transaction: TransactionWithRelations) => {
+    setReviewingPending(null)
     setEditing(transaction)
     setFormOpen(true)
   }, [])
+
+  const openPendingReview = useCallback((item: PendingTransaction) => {
+    setEditing(null)
+    setReviewingPending(item)
+    setFormOpen(true)
+  }, [])
+
+  const handleDismissPending = useCallback(
+    (item: PendingTransaction) => {
+      setDismissingPendingId(item.id)
+      markPendingStatus.mutate(
+        { id: item.id, status: 'dismissed' },
+        {
+          onSuccess: () => toast.success('Pending item dismissed'),
+          onError: (error) => toast.error(error.message),
+          onSettled: () => setDismissingPendingId(null),
+        },
+      )
+    },
+    [markPendingStatus],
+  )
 
   const confirmDeleteTx = () => {
     if (!deletingTx) return
@@ -273,6 +307,13 @@ export function Transactions() {
           </div>
         </Card>
       </div>
+
+      <PendingReviewSection
+        items={pendingItems}
+        onReview={openPendingReview}
+        onDismiss={handleDismissPending}
+        dismissingId={dismissingPendingId}
+      />
 
       <button
         type="button"
@@ -432,8 +473,18 @@ export function Transactions() {
         <Suspense fallback={null}>
           <TransactionForm
             open={formOpen}
-            onClose={() => setFormOpen(false)}
+            onClose={() => {
+              setFormOpen(false)
+              setReviewingPending(null)
+            }}
             transaction={editing}
+            pendingTransaction={reviewingPending}
+            onPendingApproved={(id) => {
+              markPendingStatus.mutate(
+                { id, status: 'approved' },
+                { onError: (error) => toast.error(error.message) },
+              )
+            }}
           />
         </Suspense>
       )}

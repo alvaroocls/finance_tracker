@@ -22,6 +22,7 @@ import { PageHeader } from '../components/ui/PageHeader'
 import { PeriodPicker } from '../components/ui/PeriodPicker'
 import { Progress } from '../components/ui/Progress'
 import { Spinner } from '../components/ui/Spinner'
+import { PendingReviewSection } from '../components/transactions/PendingReviewSection'
 import { TransactionItem } from '../components/transactions/TransactionItem'
 import { groupTransactionsByDate } from '../lib/transactions'
 import type { ChartDetailSelection } from '../components/dashboard/ChartDetailModal'
@@ -31,6 +32,10 @@ import { useBudgets } from '../hooks/useBudgets'
 import { useCategories } from '../hooks/useCategories'
 import { calculateMoneyLeftToSave } from '../hooks/useMoneyLeftToSave'
 import { usePaycheckPeriods } from '../hooks/usePaycheckPeriods'
+import {
+  useMarkPendingStatus,
+  usePendingTransactions,
+} from '../hooks/usePendingTransactions'
 import { useLogRecurringTransaction, useRecurringTransactions } from '../hooks/useRecurring'
 import { useSavingsContributions } from '../hooks/useSavings'
 import { useTransactions } from '../hooks/useTransactions'
@@ -49,6 +54,13 @@ import {
   todayISO,
 } from '../lib/dates'
 import { formatCompact, formatIDR } from '../lib/money'
+import type { PendingTransaction } from '../lib/types'
+
+const TransactionForm = lazy(() =>
+  import('../components/transactions/TransactionForm').then((m) => ({
+    default: m.TransactionForm,
+  })),
+)
 
 const SpendingDonutCard = lazy(() =>
   import('../components/dashboard/DashboardCharts').then((m) => ({
@@ -125,6 +137,8 @@ export function Dashboard() {
   const [moneyLeftDetailOpen, setMoneyLeftDetailOpen] = useState(false)
   const [chartDetail, setChartDetail] = useState<ChartDetailSelection | null>(null)
   const [savedExcluded, setSavedExcluded] = useState<string[] | null>(readSavedExcludedCategories)
+  const [reviewingPending, setReviewingPending] = useState<PendingTransaction | null>(null)
+  const [dismissingPendingId, setDismissingPendingId] = useState<string | null>(null)
 
   useEffect(() => {
     localStorage.setItem(BALANCE_VISIBILITY_KEY, String(showBalances))
@@ -146,6 +160,8 @@ export function Dashboard() {
   const { data: budgets = [] } = useBudgets()
   const { data: categories = [] } = useCategories()
   const { data: contributions = [] } = useSavingsContributions()
+  const { data: pendingData } = usePendingTransactions()
+  const markPendingStatus = useMarkPendingStatus()
   const { data: recurringData } = useRecurringTransactions()
   const logRecurring = useLogRecurringTransaction()
   const { periods, currentKey, resolve, isLoading: periodsLoading, isReady: periodsReady } =
@@ -468,6 +484,23 @@ export function Dashboard() {
     setChartDetail({ kind: 'day', date })
   }, [])
 
+  const pendingItems = pendingData?.items ?? []
+
+  const handleDismissPending = useCallback(
+    (item: PendingTransaction) => {
+      setDismissingPendingId(item.id)
+      markPendingStatus.mutate(
+        { id: item.id, status: 'dismissed' },
+        {
+          onSuccess: () => toast.success('Pending item dismissed'),
+          onError: (error) => toast.error(error.message),
+          onSettled: () => setDismissingPendingId(null),
+        },
+      )
+    },
+    [markPendingStatus],
+  )
+
   return (
     <div>
       <PageHeader
@@ -564,6 +597,14 @@ export function Dashboard() {
           </div>
         </Card>
       )}
+
+      <PendingReviewSection
+        items={pendingItems}
+        hideAmount={!showBalances}
+        onReview={setReviewingPending}
+        onDismiss={handleDismissPending}
+        dismissingId={dismissingPendingId}
+      />
 
       <div className="grid gap-4 lg:grid-cols-12">
         <div className="order-2 lg:order-1 lg:col-span-5">
@@ -1068,9 +1109,25 @@ export function Dashboard() {
             excludedCount={excludedCategoryIds.length}
             hideAmount={!showBalances}
             money={money}
-            onOpenTransactions={() => {
-              setChartDetail(null)
-              navigate('/transactions')
+              onOpenTransactions={() => {
+                setChartDetail(null)
+                navigate('/transactions')
+              }}
+            />
+          </Suspense>
+        )}
+
+      {reviewingPending && (
+        <Suspense fallback={null}>
+          <TransactionForm
+            open={Boolean(reviewingPending)}
+            onClose={() => setReviewingPending(null)}
+            pendingTransaction={reviewingPending}
+            onPendingApproved={(id) => {
+              markPendingStatus.mutate(
+                { id, status: 'approved' },
+                { onError: (error) => toast.error(error.message) },
+              )
             }}
           />
         </Suspense>

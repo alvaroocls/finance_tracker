@@ -1,6 +1,22 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
-import { Check, LogOut, Moon, Pencil, Plus, Sun, Trash2 } from 'lucide-react'
+import {
+  Check,
+  Copy,
+  Eye,
+  EyeOff,
+  LogOut,
+  Mail,
+  Moon,
+  Pencil,
+  Plus,
+  RefreshCw,
+  Send,
+  Sparkles,
+  Sun,
+  Trash2,
+} from 'lucide-react'
 import { toast } from 'sonner'
+import { GmailFilterEditor } from '../components/settings/GmailFilterEditor'
 import { Badge } from '../components/ui/Badge'
 import { Button } from '../components/ui/Button'
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/Card'
@@ -14,10 +30,29 @@ import { COLOR_THEMES, useTheme } from '../context/ThemeContext'
 import { useAccounts } from '../hooks/useAccounts'
 import { useCategories, useDeleteCategory } from '../hooks/useCategories'
 import { useCustomPeriods, useDeleteCustomPeriod } from '../hooks/useCustomPeriods'
+import {
+  useIngestToken,
+  useRotateIngestToken,
+  useSendTestPending,
+} from '../hooks/usePendingTransactions'
 import { useProfile, useUpdateProfile } from '../hooks/useProfile'
 import { cn } from '../lib/cn'
 import { getDefaultAccountId, setDefaultAccountId } from '../lib/defaultAccount'
 import { periodLabel, periodTotalDays, toCustomPaycheckPeriod } from '../lib/dates'
+import {
+  checkGeminiStatus,
+  loadGeminiApiKey,
+  saveGeminiApiKey,
+} from '../lib/geminiClassify'
+import {
+  buildGmailAppsScript,
+  DEFAULT_GMAIL_FILTER,
+  hasActiveGmailFilter,
+  loadGmailFilter,
+  saveGmailFilter,
+  type GmailFilterConfig,
+} from '../lib/gmailAppsScript'
+import { supabaseAnonKey, supabaseUrl } from '../lib/supabase'
 import { ACCOUNT_TYPE_LABELS, type Category, type CustomPeriod, type CycleMode } from '../lib/types'
 
 const CategoryForm = lazy(() =>
@@ -107,6 +142,9 @@ export function Settings() {
   const deleteCategory = useDeleteCategory()
   const { data: customPeriodData } = useCustomPeriods()
   const deleteCustomPeriod = useDeleteCustomPeriod()
+  const { data: ingestTokenData } = useIngestToken()
+  const rotateIngestToken = useRotateIngestToken()
+  const sendTestPending = useSendTestPending()
 
   const activeAccounts = accounts.filter((account) => !account.archived)
   const [defaultAccountId, setDefaultAccountIdState] = useState(getDefaultAccountId)
@@ -116,6 +154,8 @@ export function Settings() {
 
   const customPeriods = customPeriodData?.items ?? []
   const customPeriodsTableMissing = Boolean(customPeriodData?.tableMissing)
+  const ingestToken = ingestTokenData?.token ?? null
+  const pendingTablesMissing = Boolean(ingestTokenData?.tableMissing)
 
   const [displayName, setDisplayName] = useState('')
   const [cycleMode, setCycleMode] = useState<CycleMode>('auto')
@@ -127,6 +167,22 @@ export function Settings() {
   const [periodModalOpen, setPeriodModalOpen] = useState(false)
   const [editingCustomPeriod, setEditingCustomPeriod] = useState<CustomPeriod | null>(null)
   const [deletingCustomPeriod, setDeletingCustomPeriod] = useState<CustomPeriod | null>(null)
+  const [showIngestToken, setShowIngestToken] = useState(false)
+  const [confirmRegenerateToken, setConfirmRegenerateToken] = useState(false)
+  const [gmailFilter, setGmailFilter] = useState<GmailFilterConfig>(loadGmailFilter)
+  const [geminiApiKey, setGeminiApiKey] = useState(loadGeminiApiKey)
+  const [showGeminiKey, setShowGeminiKey] = useState(false)
+  const [serverGeminiActive, setServerGeminiActive] = useState(false)
+
+  useEffect(() => {
+    let active = true
+    void checkGeminiStatus().then((status) => {
+      if (active) setServerGeminiActive(status.serverKeyConfigured)
+    })
+    return () => {
+      active = false
+    }
+  }, [])
 
   useEffect(() => {
     if (profile?.display_name) setDisplayName(profile.display_name)
@@ -231,6 +287,62 @@ export function Settings() {
     toast.success(
       chosen ? `Default account set to ${chosen.name}` : 'Default account reset to automatic',
     )
+  }
+
+  const copyToClipboard = async (value: string, successMessage: string) => {
+    try {
+      await navigator.clipboard.writeText(value)
+      toast.success(successMessage)
+    } catch {
+      toast.error('Unable to copy to clipboard')
+    }
+  }
+
+  const handleGenerateOrRotateToken = () => {
+    rotateIngestToken.mutate(undefined, {
+      onSuccess: () => {
+        toast.success(ingestToken ? 'Webhook token regenerated' : 'Webhook token generated')
+        setConfirmRegenerateToken(false)
+      },
+      onError: (error) => toast.error(error.message),
+    })
+  }
+
+  const handleGmailFilterChange = (next: GmailFilterConfig) => {
+    setGmailFilter(next)
+    saveGmailFilter(next)
+  }
+
+  const handleResetGmailFilter = () => {
+    setGmailFilter(DEFAULT_GMAIL_FILTER)
+    saveGmailFilter(DEFAULT_GMAIL_FILTER)
+    toast.success('Email filter reset to defaults')
+  }
+
+  const handleCopyAppsScript = () => {
+    if (!ingestToken || !hasActiveGmailFilter(gmailFilter)) return
+    const script = buildGmailAppsScript({
+      supabaseUrl,
+      supabaseAnonKey,
+      ingestToken,
+      filter: gmailFilter,
+      geminiApiKey,
+      accountNames: activeAccounts.map((account) => account.name),
+    })
+    void copyToClipboard(script, 'Google Apps Script copied to clipboard')
+  }
+
+  const handleGeminiKeyChange = (nextKey: string) => {
+    setGeminiApiKey(nextKey)
+    saveGeminiApiKey(nextKey)
+  }
+
+  const handleSendTestPending = () => {
+    if (!ingestToken) return
+    sendTestPending.mutate(ingestToken, {
+      onSuccess: () => toast.success('Test item sent — check Transactions → Pending review'),
+      onError: (error) => toast.error(error.message),
+    })
   }
 
   return (
@@ -392,6 +504,187 @@ export function Settings() {
                 ? 'Add an active account in Accounts to choose a default.'
                 : 'Pre-selected when adding a new transaction on this device.'}
             </p>
+          </CardContent>
+        </Card>
+
+        <Card className="lg:col-span-2">
+          <CardHeader>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <CardTitle className="flex items-center gap-2">
+                <Mail className="h-4 w-4 text-slate-500 dark:text-slate-400" />
+                Gmail auto-import
+              </CardTitle>
+              {(serverGeminiActive || geminiApiKey.trim()) && (
+                <Badge variant="income">
+                  <Sparkles className="h-3 w-3" />
+                  {serverGeminiActive ? 'Server Gemini key active' : 'Gemini AI active'}
+                </Badge>
+              )}
+            </div>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              Automatically detect bank and e-wallet emails via Google Apps Script and send them to{' '}
+              <span className="font-semibold text-slate-700 dark:text-slate-200">
+                Transactions → Pending review
+              </span>{' '}
+              before logging.
+            </p>
+
+            {pendingTablesMissing ? (
+              <p className="rounded-xl border border-slate-200/80 bg-slate-50/70 px-3 py-3 text-xs text-slate-500 dark:border-white/10 dark:bg-white/[0.02] dark:text-slate-400">
+                Run <code>supabase/migrations/0006_pending_transactions.sql</code> in Supabase to
+                enable Gmail auto-import and Pending review.
+              </p>
+            ) : !ingestToken ? (
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200/80 bg-slate-50/70 p-3.5 dark:border-white/10 dark:bg-white/[0.02]">
+                <p className="text-xs text-slate-600 dark:text-slate-300">
+                  Generate a personal webhook token to connect Google Apps Script to your account.
+                </p>
+                <Button
+                  size="sm"
+                  onClick={handleGenerateOrRotateToken}
+                  disabled={rotateIngestToken.isPending}
+                >
+                  {rotateIngestToken.isPending ? 'Generating…' : 'Generate webhook token'}
+                </Button>
+              </div>
+            ) : (
+              <div className="space-y-4">
+                <div className="space-y-1.5">
+                  <Label htmlFor="ingest-token">Webhook token</Label>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div className="relative min-w-[220px] flex-1">
+                      <Input
+                        id="ingest-token"
+                        type={showIngestToken ? 'text' : 'password'}
+                        value={ingestToken}
+                        readOnly
+                        className="pr-10 font-mono text-xs"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowIngestToken((prev) => !prev)}
+                        aria-label={showIngestToken ? 'Hide token' : 'Show token'}
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 cursor-pointer rounded-md p-1 text-slate-400 transition-colors hover:text-slate-700 dark:hover:text-slate-200"
+                      >
+                        {showIngestToken ? (
+                          <EyeOff className="h-3.5 w-3.5" />
+                        ) : (
+                          <Eye className="h-3.5 w-3.5" />
+                        )}
+                      </button>
+                    </div>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => void copyToClipboard(ingestToken, 'Webhook token copied')}
+                    >
+                      <Copy className="h-3.5 w-3.5" /> Copy token
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => setConfirmRegenerateToken(true)}
+                      disabled={rotateIngestToken.isPending}
+                    >
+                      <RefreshCw className="h-3.5 w-3.5" /> Regenerate
+                    </Button>
+                  </div>
+                </div>
+
+                <GmailFilterEditor
+                  value={gmailFilter}
+                  onChange={handleGmailFilterChange}
+                  onReset={handleResetGmailFilter}
+                />
+
+                <div className="space-y-1.5 rounded-2xl border border-slate-200/80 bg-slate-50/70 p-3.5 dark:border-white/10 dark:bg-white/[0.02]">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <Label htmlFor="gemini-api-key" className="mb-0 flex items-center gap-1.5">
+                      <Sparkles className="h-3.5 w-3.5 text-slate-500 dark:text-slate-400" />
+                      Gemini API key (optional)
+                    </Label>
+                    {serverGeminiActive && (
+                      <span className="text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
+                        Server key configured in environment
+                      </span>
+                    )}
+                  </div>
+                  <div className="relative">
+                    <Input
+                      id="gemini-api-key"
+                      type={showGeminiKey ? 'text' : 'password'}
+                      value={geminiApiKey}
+                      onChange={(event) => handleGeminiKeyChange(event.target.value)}
+                      placeholder={
+                        serverGeminiActive
+                          ? 'Optional override (using server GEMINI_API_KEY by default)'
+                          : 'Paste Gemini key (AQ. or AIza...) for AI classification'
+                      }
+                      className="pr-10 font-mono text-xs"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowGeminiKey((prev) => !prev)}
+                      aria-label={showGeminiKey ? 'Hide Gemini API key' : 'Show Gemini API key'}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 cursor-pointer rounded-md p-1 text-slate-400 transition-colors hover:text-slate-700 dark:hover:text-slate-200"
+                    >
+                      {showGeminiKey ? (
+                        <EyeOff className="h-3.5 w-3.5" />
+                      ) : (
+                        <Eye className="h-3.5 w-3.5" />
+                      )}
+                    </button>
+                  </div>
+                  <p className="text-[11px] text-slate-400 dark:text-slate-500">
+                    Stored in this browser for Review AI auto-classification and optionally included
+                    when copying the Google Apps Script.
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    size="sm"
+                    onClick={handleCopyAppsScript}
+                    disabled={!hasActiveGmailFilter(gmailFilter)}
+                  >
+                    <Copy className="h-3.5 w-3.5" /> Copy Google Apps Script
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={handleSendTestPending}
+                    disabled={sendTestPending.isPending}
+                  >
+                    <Send className="h-3.5 w-3.5" />
+                    {sendTestPending.isPending ? 'Sending…' : 'Send test item'}
+                  </Button>
+                </div>
+
+                <ol className="list-inside list-decimal space-y-1 rounded-2xl border border-slate-200/80 bg-slate-50/70 px-3.5 py-3 text-xs text-slate-600 dark:border-white/10 dark:bg-white/[0.02] dark:text-slate-300">
+                  <li>
+                    Open{' '}
+                    <span className="font-semibold text-slate-800 dark:text-slate-100">
+                      script.google.com
+                    </span>{' '}
+                    and create a new project.
+                  </li>
+                  <li>
+                    Click &ldquo;Copy Google Apps Script&rdquo; above and paste it into Code.gs
+                    (re-copy if you update your filter).
+                  </li>
+                  <li>
+                    Run <code className="font-mono">syncGmailTransactions</code> once to authorize
+                    Gmail access.
+                  </li>
+                  <li>
+                    Add a time-driven trigger (Triggers → Add Trigger → every 5 minutes) to sync
+                    automatically.
+                  </li>
+                </ol>
+              </div>
+            )}
           </CardContent>
         </Card>
 
@@ -605,6 +898,16 @@ export function Settings() {
             ? `${periodLabel(toCustomPaycheckPeriod(deletingCustomPeriod))}${deletingCustomPeriod.label ? ` (${deletingCustomPeriod.label})` : ''}`
             : undefined
         }
+      />
+
+      <ConfirmDialog
+        open={confirmRegenerateToken}
+        onClose={() => setConfirmRegenerateToken(false)}
+        onConfirm={handleGenerateOrRotateToken}
+        loading={rotateIngestToken.isPending}
+        title="Regenerate webhook token?"
+        confirmLabel="Regenerate"
+        description="Your existing Google Apps Script will stop working until you update its INGEST_TOKEN."
       />
     </div>
   )
