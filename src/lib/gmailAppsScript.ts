@@ -246,9 +246,9 @@ export function buildGmailAppsScript({
   geminiApiKey = '',
   accountNames = [],
 }: GmailAppsScriptConfig): string {
-  const url = JSON.stringify(supabaseUrl.replace(/\/+$/, ''))
-  const anonKey = JSON.stringify(supabaseAnonKey)
-  const token = JSON.stringify(ingestToken)
+  const url = JSON.stringify(supabaseUrl.trim().replace(/\/+$/, ''))
+  const anonKey = JSON.stringify(supabaseAnonKey.trim())
+  const token = JSON.stringify(ingestToken.trim())
   const syncedLabel = JSON.stringify(SYNCED_GMAIL_LABEL)
   const gmailQuery = JSON.stringify(buildGmailQuery(filter, { includeSyncedExclusion: true }))
   const geminiKey = JSON.stringify(geminiApiKey.trim())
@@ -517,7 +517,8 @@ function buildPayloadFromMessage_(msg) {
 }
 
 function classifyWithGemini_(sender, subject, body, fallbackDate) {
-  if (!GEMINI_API_KEY) return null;
+  const geminiApiKey = String(GEMINI_API_KEY || '').replace(/[^\\x21-\\x7E]+/g, '');
+  if (!geminiApiKey) return null;
   try {
     const endpoint =
       'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent';
@@ -535,7 +536,7 @@ function classifyWithGemini_(sender, subject, body, fallbackDate) {
     const res = UrlFetchApp.fetch(endpoint, {
       method: 'post',
       contentType: 'application/json',
-      headers: { 'x-goog-api-key': GEMINI_API_KEY },
+      headers: { 'x-goog-api-key': geminiApiKey },
       payload: JSON.stringify({
         contents: [{ role: 'user', parts: [{ text: prompt }] }],
         generationConfig: {
@@ -593,14 +594,24 @@ function classifyWithGemini_(sender, subject, body, fallbackDate) {
 }
 
 function postPendingTransaction_(payload) {
-  const endpoint = SUPABASE_URL + '/rest/v1/rpc/ingest_pending_transaction';
+  const baseUrl = String(SUPABASE_URL || '').trim().replace(/\\/+$/, '');
+  const apiKey = String(SUPABASE_ANON_KEY || '').replace(/[^\\x21-\\x7E]+/g, '');
+  if (!baseUrl || !apiKey) {
+    Logger.log('Duitku ingest failed: missing SUPABASE_URL or SUPABASE_ANON_KEY.');
+    return false;
+  }
+
+  const endpoint = baseUrl + '/rest/v1/rpc/ingest_pending_transaction';
+  const headers = { apikey: apiKey };
+  // Legacy JWT anon keys (3 dot-separated segments) also require Bearer Authorization; sb_publishable_ keys only use apikey.
+  if (apiKey.split('.').length === 3) {
+    headers.Authorization = 'Bearer ' + apiKey;
+  }
+
   const response = UrlFetchApp.fetch(endpoint, {
     method: 'post',
     contentType: 'application/json',
-    headers: {
-      apikey: SUPABASE_ANON_KEY,
-      Authorization: 'Bearer ' + SUPABASE_ANON_KEY,
-    },
+    headers: headers,
     payload: JSON.stringify(payload),
     muteHttpExceptions: true,
   });
