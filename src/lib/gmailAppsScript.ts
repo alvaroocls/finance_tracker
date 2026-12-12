@@ -254,9 +254,29 @@ export function buildGmailAppsScript({
   const geminiKey = JSON.stringify(geminiApiKey.trim())
   const accountsJson = JSON.stringify(accountNames.slice(0, 30))
 
+  const lookbackDays =
+    Number.isFinite(filter.lookbackDays) && filter.lookbackDays >= 1
+      ? Math.round(filter.lookbackDays)
+      : DEFAULT_GMAIL_FILTER.lookbackDays
+  const senders = resolveSenders(filter)
+  const subjects = splitTerms(filter.subjectKeywords)
+    .map((term) => term.replace(/^subject:\s*/i, '').trim())
+    .filter(Boolean)
+  const excludes = splitTerms(filter.excludeKeywords)
+  const requiredLabel = filter.requiredLabel.trim().replace(/^label:\s*/i, '').trim()
+  const filterConfigJson = JSON.stringify({
+    lookbackDays,
+    senders,
+    subjects,
+    matchMode: filter.matchMode,
+    excludes,
+    requiredLabel,
+  })
+
   return `// Duitku — Gmail Auto-Import (Google Apps Script)
 // Paste into https://script.google.com, run syncGmailTransactions once to grant
 // Gmail access, then add a time-driven trigger (e.g. every 5 minutes).
+// Tip: run previewFilter() anytime to log which recent emails are included or filtered out without syncing.
 
 const SUPABASE_URL = ${url};
 const SUPABASE_ANON_KEY = ${anonKey};
@@ -264,6 +284,8 @@ const INGEST_TOKEN = ${token};
 const SYNCED_LABEL = ${syncedLabel};
 const GEMINI_API_KEY = ${geminiKey};
 const ACCOUNT_NAMES = ${accountsJson};
+const LOG_FILTERED_EMAILS = true;
+const FILTER_CONFIG = ${filterConfigJson};
 
 // Generated from your Settings → Gmail auto-import filter. Already-synced threads are skipped via -label.
 const GMAIL_QUERY = ${gmailQuery};
@@ -272,6 +294,14 @@ function syncGmailTransactions() {
   const label = getOrCreateLabel_(SYNCED_LABEL);
   const threads = GmailApp.search(GMAIL_QUERY, 0, 25);
 
+  if (LOG_FILTERED_EMAILS) {
+    logFilterAudit_(threads);
+  }
+
+  let syncedCount = 0;
+  let skippedCount = 0;
+  let failedCount = 0;
+
   for (let i = 0; i < threads.length; i++) {
     const thread = threads[i];
     const messages = thread.getMessages();
@@ -279,21 +309,164 @@ function syncGmailTransactions() {
 
     for (let j = 0; j < messages.length; j++) {
       const msg = messages[j];
+      const msgDate = formatLogDate_(msg.getDate());
+      const subject = collapseText_(msg.getSubject() || '(no subject)').slice(0, 80);
       const payload = buildPayloadFromMessage_(msg);
       if (payload === null) {
+        skippedCount++;
+        Logger.log('[SKIPPED (AI)] ' + msgDate + ' | From: ' + collapseText_(msg.getFrom() || '') + ' | Subject: ' + subject);
         continue;
       }
       const ok = postPendingTransaction_(payload);
       if (!ok) {
+        failedCount++;
+        Logger.log('[FAILED] ' + msgDate + ' | From: ' + collapseText_(msg.getFrom() || '') + ' | Subject: ' + subject);
         allOk = false;
         break;
       }
+      syncedCount++;
+      Logger.log(
+        '[SYNCED] ' +
+          msgDate +
+          ' | ' +
+          payload.p_type +
+          ' | Rp ' +
+          (payload.p_amount !== null ? payload.p_amount : '?') +
+          ' | ' +
+          (payload.p_merchant || '-') +
+          ' | Account: ' +
+          (payload.p_account_hint || '-') +
+          ' | Subject: ' +
+          subject
+      );
     }
 
     if (allOk) {
       thread.addLabel(label);
     }
   }
+
+  Logger.log(
+    'Sync complete — matched threads: ' +
+      threads.length +
+      ', synced: ' +
+      syncedCount +
+      ', skipped: ' +
+      skippedCount +
+      ', failed: ' +
+      failedCount
+  );
+}
+
+function previewFilter() {
+  const matched = GmailApp.search(GMAIL_QUERY, 0, 25);
+  logFilterAudit_(matched);
+}
+
+function logFilterAudit_(matchedThreads) {
+  const matchedIds = {};
+  for (let i = 0; i < matchedThreads.length; i++) {
+    matchedIds[matchedThreads[i].getId()] = true;
+  }
+
+  const recentThreads = GmailApp.search('newer_than:' + FILTER_CONFIG.lookbackDays + 'd', 0, 25);
+  Logger.log('Query: ' + GMAIL_QUERY);
+  Logger.log(
+    'Filter audit — ' +
+      matchedThreads.length +
+      ' matched out of ' +
+      recentThreads.length +
+      ' recent thread(s) (last ' +
+      FILTER_CONFIG.lookbackDays +
+      'd):'
+  );
+
+  for (let i = 0; i < recentThreads.length; i++) {
+    const thread = recentThreads[i];
+    const msgs = thread.getMessages();
+    const msg = msgs[msgs.length - 1];
+    if (!msg) continue;
+
+    const when = formatLogDate_(msg.getDate());
+    const from = collapseText_(msg.getFrom() || '').slice(0, 60);
+    const subject = collapseText_(msg.getSubject() || '(no subject)').slice(0, 80);
+
+    if (matchedIds[thread.getId()]) {
+      Logger.log('[INCLUDED] ' + when + ' | From: ' + from + ' | Subject: ' + subject);
+    } else {
+      Logger.log(
+        '[FILTERED] ' +
+          when +
+          ' | From: ' +
+          from +
+          ' | Subject: ' +
+          subject +
+          ' | Reason: ' +
+          explainFilterOut_(thread, msg)
+      );
+    }
+  }
+}
+
+function explainFilterOut_(thread, msg) {
+  const reasons = [];
+  const labels = thread.getLabels().map(function (l) {
+    return l.getName();
+  });
+
+  if (labels.indexOf(SYNCED_LABEL) !== -1) {
+    reasons.push('already labeled ' + SYNCED_LABEL);
+  }
+  if (FILTER_CONFIG.requiredLabel && labels.indexOf(FILTER_CONFIG.requiredLabel) === -1) {
+    reasons.push('missing label ' + FILTER_CONFIG.requiredLabel);
+  }
+
+  const fromLower = String(msg.getFrom() || '').toLowerCase();
+  const subjectLower = String(msg.getSubject() || '').toLowerCase();
+  const haystack = (subjectLower + ' ' + String(msg.getPlainBody() || '')).toLowerCase();
+
+  for (let i = 0; i < FILTER_CONFIG.excludes.length; i++) {
+    const kw = FILTER_CONFIG.excludes[i];
+    if (kw && haystack.indexOf(kw.toLowerCase()) !== -1) {
+      reasons.push('excluded keyword "' + kw + '"');
+    }
+  }
+
+  const hasSenders = FILTER_CONFIG.senders.length > 0;
+  const hasSubjects = FILTER_CONFIG.subjects.length > 0;
+  const senderOk =
+    !hasSenders ||
+    FILTER_CONFIG.senders.some(function (s) {
+      return fromLower.indexOf(s.toLowerCase()) !== -1;
+    });
+  const subjectOk =
+    !hasSubjects ||
+    FILTER_CONFIG.subjects.some(function (s) {
+      return subjectLower.indexOf(s.toLowerCase()) !== -1;
+    });
+
+  if (FILTER_CONFIG.matchMode === 'any') {
+    if ((hasSenders && !senderOk) && (hasSubjects && !subjectOk)) {
+      reasons.push('neither sender nor subject matched');
+    } else if (hasSenders && !hasSubjects && !senderOk) {
+      reasons.push('sender not in filter');
+    } else if (hasSubjects && !hasSenders && !subjectOk) {
+      reasons.push('subject missing keyword');
+    }
+  } else {
+    if (hasSenders && !senderOk) {
+      reasons.push('sender not in filter');
+    }
+    if (hasSubjects && !subjectOk) {
+      reasons.push('subject missing keyword');
+    }
+  }
+
+  return reasons.length > 0 ? reasons.join('; ') : 'did not match GMAIL_QUERY';
+}
+
+function formatLogDate_(date) {
+  return Utilities.formatDate(date, Session.getScriptTimeZone(), 'yyyy-MM-dd HH:mm');
 }
 
 function testConnection() {
