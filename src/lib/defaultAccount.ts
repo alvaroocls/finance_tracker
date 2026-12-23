@@ -21,3 +21,13 @@ export function setDefaultAccountId(accountId: string): void {
     // ignore storage errors
   }
 }
+
+/** Resolve the preferred default account from a list, falling back to the first item. */
+export function resolveDefaultAccount<T extends { id: string }>(accounts: T[]): T | undefined {
+  const savedId = getDefaultAccountId()
+  if (savedId) {
+    const saved = accounts.find((account) => account.id === savedId)
+    if (saved) return saved
+  }
+  return accounts[0]
+}

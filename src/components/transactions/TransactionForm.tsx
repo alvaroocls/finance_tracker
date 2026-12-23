@@ -29,8 +29,8 @@ import { useSaveTransaction } from '../../hooks/useTransactions'
 import { getCategoryIcon } from '../../lib/categoryIcons'
 import { cn } from '../../lib/cn'
 import { isoDate, looksLikeSalary, todayISO } from '../../lib/dates'
-import { getDefaultAccountId } from '../../lib/defaultAccount'
-import { matchPendingAccount, matchPendingCategory } from '../../lib/geminiClassify'
+import { resolveDefaultAccount } from '../../lib/defaultAccount'
+import { matchPendingCategory, resolvePendingAccount } from '../../lib/geminiClassify'
 import { formatAmountElement, formatIDR, formatNumber, parseAmount } from '../../lib/money'
 import type {
   Category,
@@ -268,6 +268,7 @@ export function TransactionForm({
     handleSubmit,
     reset,
     watch,
+    getValues,
     setValue,
     formState: { errors, isDirty },
   } = useForm<FormValues>({
@@ -284,7 +285,6 @@ export function TransactionForm({
   const categoryId = watch('category_id')
   const transferAccountId = watch('transfer_account_id')
   const rawAdminFee = watch('admin_fee')
-  const adminFeeCategoryId = watch('admin_fee_category_id')
   const numericAmount = parseAmount(rawAmount)
   const numericAdminFee = parseAmount(rawAdminFee)
 
@@ -334,7 +334,10 @@ export function TransactionForm({
         note: transaction.note ?? '',
       })
     } else if (pendingTransaction) {
-      const matchedAccountId = matchPendingAccount(pendingTransaction.account_hint, activeAccounts)
+      const { resolvedAccount } = resolvePendingAccount({
+        pending: pendingTransaction,
+        accounts: activeAccounts,
+      })
       const matchedCategoryId = matchPendingCategory(pendingTransaction, categories)
       const parsedAmount =
         pendingTransaction.amount !== null && Number(pendingTransaction.amount) > 0
@@ -345,7 +348,7 @@ export function TransactionForm({
         type: pendingTransaction.type,
         amount: parsedAmount,
         date: pendingTransaction.date || todayISO(),
-        account_id: matchedAccountId,
+        account_id: resolvedAccount?.id ?? '',
         category_id: matchedCategoryId,
         admin_fee_category_id: defaultAdminFeeCategoryId,
         note:
@@ -359,6 +362,7 @@ export function TransactionForm({
         ...EMPTY_VALUES,
         type: defaultType ?? 'expense',
         date: todayISO(),
+        account_id: resolveDefaultAccount(activeAccounts)?.id ?? '',
         admin_fee_category_id: defaultAdminFeeCategoryId,
       })
     }
@@ -388,7 +392,11 @@ export function TransactionForm({
     if (result.date) {
       setValue('date', result.date, { shouldValidate: true })
     }
-    if (result.account_id) {
+    if (
+      result.account_id &&
+      result.confidence !== 'low' &&
+      activeAccounts.some((acc) => acc.id === result.account_id)
+    ) {
       setValue('account_id', result.account_id, { shouldValidate: true })
     }
     if (result.type === 'transfer') {
@@ -405,28 +413,41 @@ export function TransactionForm({
     if (result.note) {
       setValue('note', result.note)
     }
-  }, [open, isReviewingPending, pendingTransaction, aiQuery.data, aiQuery.dataUpdatedAt, setValue])
+  }, [
+    open,
+    isReviewingPending,
+    pendingTransaction,
+    aiQuery.data,
+    aiQuery.dataUpdatedAt,
+    activeAccounts,
+    setValue,
+  ])
 
   useEffect(() => {
     if (!open || transaction) return
-    if (!accountId && activeAccounts.length > 0) {
-      const savedDefaultId = getDefaultAccountId()
-      const defaultAccount =
-        (savedDefaultId
-          ? activeAccounts.find((account) => account.id === savedDefaultId)
-          : undefined) ?? activeAccounts[0]
-      setValue('account_id', defaultAccount.id)
+    if (!getValues('account_id') && activeAccounts.length > 0) {
+      const nextAccount = pendingTransaction
+        ? resolvePendingAccount({
+            pending: pendingTransaction,
+            ai: aiQuery.data,
+            accounts: activeAccounts,
+          }).resolvedAccount
+        : resolveDefaultAccount(activeAccounts)
+      if (nextAccount) {
+        setValue('account_id', nextAccount.id)
+      }
     }
-    if (!adminFeeCategoryId && defaultAdminFeeCategoryId) {
+    if (!getValues('admin_fee_category_id') && defaultAdminFeeCategoryId) {
       setValue('admin_fee_category_id', defaultAdminFeeCategoryId)
     }
   }, [
     open,
     transaction,
+    pendingTransaction,
+    aiQuery.data,
     activeAccounts,
-    accountId,
-    adminFeeCategoryId,
     defaultAdminFeeCategoryId,
+    getValues,
     setValue,
   ])
 

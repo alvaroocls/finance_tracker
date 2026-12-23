@@ -1,3 +1,4 @@
+import { getDefaultAccountId, resolveDefaultAccount } from './defaultAccount'
 import type { Account, Category, PendingTransaction, TransactionType } from './types'
 
 const PENDING_CATEGORY_RULES: Array<{ pattern: RegExp; categoryPattern: RegExp }> = [
@@ -11,16 +12,133 @@ const PENDING_CATEGORY_RULES: Array<{ pattern: RegExp; categoryPattern: RegExp }
   { pattern: /gaji|salary|payroll/i, categoryPattern: /salary|gaji/i },
 ]
 
-export function matchPendingAccount(hint: string | null | undefined, accounts: Account[]): string {
+const GENERIC_ACCOUNT_NAMES = new Set([
+  'bank',
+  'cash',
+  'card',
+  'credit',
+  'debit',
+  'wallet',
+  'ewallet',
+  'e-wallet',
+  'saving',
+  'savings',
+  'tabungan',
+  'checking',
+  'rekening',
+  'main',
+  'utama',
+  'account',
+  'akun',
+])
+
+function escapeRegex(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
+
+function hasWordMatch(text: string, term: string): boolean {
+  const pattern = new RegExp(`(^|[^a-z0-9])${escapeRegex(term)}($|[^a-z0-9])`, 'i')
+  return pattern.test(text)
+}
+
+function pickUniqueOrDefault(matches: Account[], defaultAccountId?: string): string {
+  if (matches.length === 1) return matches[0].id
+  if (matches.length > 1 && defaultAccountId) {
+    const preferred = matches.find((acc) => acc.id === defaultAccountId)
+    if (preferred) return preferred.id
+  }
+  return ''
+}
+
+export function matchPendingAccount(
+  hint: string | null | undefined,
+  accounts: Account[],
+  defaultAccountId?: string,
+): string {
   const normalized = hint?.trim().toLowerCase()
   if (!normalized) return ''
-  const exact = accounts.find((acc) => acc.name.toLowerCase() === normalized)
-  if (exact) return exact.id
-  const partial = accounts.find(
-    (acc) =>
-      acc.name.toLowerCase().includes(normalized) || normalized.includes(acc.name.toLowerCase()),
-  )
-  return partial?.id ?? ''
+
+  const exactMatches = accounts.filter((acc) => acc.name.trim().toLowerCase() === normalized)
+  if (exactMatches.length > 0) {
+    return pickUniqueOrDefault(exactMatches, defaultAccountId)
+  }
+
+  if (normalized.length < 3) return ''
+
+  const nameContainsHint = accounts.filter((acc) => hasWordMatch(acc.name, normalized))
+  if (nameContainsHint.length > 0) {
+    return pickUniqueOrDefault(nameContainsHint, defaultAccountId)
+  }
+
+  const hintContainsName = accounts.filter((acc) => {
+    const accName = acc.name.trim().toLowerCase()
+    return (
+      accName.length >= 3 &&
+      !GENERIC_ACCOUNT_NAMES.has(accName) &&
+      hasWordMatch(normalized, accName)
+    )
+  })
+  if (hintContainsName.length > 0) {
+    return pickUniqueOrDefault(hintContainsName, defaultAccountId)
+  }
+
+  return ''
+}
+
+const SENDER_BANK_RULES: Array<[RegExp, string]> = [
+  [/@(?:[^@\s]+\.)?(?:bca\.co\.id|klikbca\.com)\b/i, 'BCA'],
+  [/@(?:[^@\s]+\.)?jago\.com\b/i, 'Jago'],
+  [/@(?:[^@\s]+\.)?bankmandiri\.co\.id\b/i, 'Mandiri'],
+  [/@(?:[^@\s]+\.)?bni\.co\.id\b/i, 'BNI'],
+  [/@(?:[^@\s]+\.)?bri\.co\.id\b/i, 'BRI'],
+  [/@(?:[^@\s]+\.)?bcadigital\.co\.id\b/i, 'blu'],
+  [/@(?:[^@\s]+\.)?seabank\.co\.id\b/i, 'SeaBank'],
+  [/@(?:[^@\s]+\.)?gopay\.co\.id\b/i, 'GoPay'],
+  [/@(?:[^@\s]+\.)?ovo\.id\b/i, 'OVO'],
+  [/@(?:[^@\s]+\.)?dana\.id\b/i, 'DANA'],
+  [/@(?:[^@\s]+\.)?shopeepay\.co\.id\b/i, 'ShopeePay'],
+]
+
+export function detectSenderBankHint(rawSender: string | null | undefined): string {
+  const sender = rawSender?.trim()
+  if (!sender) return ''
+  for (const [pattern, label] of SENDER_BANK_RULES) {
+    if (pattern.test(sender)) return label
+  }
+  return ''
+}
+
+export function resolvePendingAccount({
+  pending,
+  ai,
+  accounts,
+  defaultAccountId,
+}: {
+  pending: PendingTransaction
+  ai?: GeminiClassificationResult | null
+  accounts: Account[]
+  defaultAccountId?: string
+}): { matchedAccount: Account | undefined; resolvedAccount: Account | undefined } {
+  const effectiveDefaultId = defaultAccountId ?? getDefaultAccountId()
+  const defaultAccount =
+    (effectiveDefaultId ? accounts.find((acc) => acc.id === effectiveDefaultId) : undefined) ??
+    resolveDefaultAccount(accounts)
+
+  const aiAccount =
+    ai?.account_id && ai.confidence !== 'low'
+      ? accounts.find((acc) => acc.id === ai.account_id)
+      : undefined
+  const senderHint = detectSenderBankHint(pending.raw_sender)
+  const senderId = matchPendingAccount(senderHint, accounts, effectiveDefaultId)
+  const senderAccount = senderId ? accounts.find((acc) => acc.id === senderId) : undefined
+  const hintId = senderId ? '' : matchPendingAccount(pending.account_hint, accounts, effectiveDefaultId)
+  const hintAccount = hintId ? accounts.find((acc) => acc.id === hintId) : undefined
+
+  const matchedAccount = aiAccount ?? senderAccount ?? hintAccount
+  return {
+    matchedAccount,
+    resolvedAccount: matchedAccount ?? defaultAccount,
+  }
 }
 
 export function matchPendingCategory(
@@ -103,11 +221,13 @@ function buildClassificationPrompt(
   pending: PendingTransaction,
   accounts: Account[],
   categories: Category[],
+  defaultAccountId?: string,
 ): string {
   const accountList = accounts.map((acc) => ({
     id: acc.id,
     name: acc.name,
     type: acc.type,
+    is_default: Boolean(defaultAccountId && acc.id === defaultAccountId),
   }))
   const categoryList = categories.map((cat) => ({
     id: cat.id,
@@ -115,6 +235,7 @@ function buildClassificationPrompt(
     type: cat.type,
   }))
 
+  const matchedHintId = matchPendingAccount(pending.account_hint, accounts, defaultAccountId)
   const emailData = {
     source: pending.source,
     initial_type: pending.type,
@@ -122,7 +243,7 @@ function buildClassificationPrompt(
     date: pending.date,
     merchant: pending.merchant,
     note: pending.note,
-    account_hint: pending.account_hint,
+    account_hint: matchedHintId ? pending.account_hint : null,
     raw_sender: pending.raw_sender,
     raw_subject: pending.raw_subject,
     raw_snippet: pending.raw_snippet,
@@ -132,12 +253,13 @@ function buildClassificationPrompt(
     'You classify Indonesian personal finance bank/e-wallet email notifications into a structured transaction JSON object.',
     'Rules:',
     '1. Only pick account_id, transfer_account_id, and category_id from the provided lists (or null if unsure).',
-    '2. type must be "expense", "income", or "transfer".',
-    '3. If type is "transfer", category_id MUST be null; if type is "expense" or "income", transfer_account_id MUST be null and category_id must match that type.',
-    '4. amount must be a positive number in IDR (no decimals unless needed), or null if unknown.',
-    '5. date must be YYYY-MM-DD, or null if unknown.',
-    '6. note must be concise (merchant + short context, max 80 chars).',
-    '7. Return ONLY valid JSON with keys: type, amount, date, account_id, transfer_account_id, category_id, note, confidence ("high"|"medium"|"low"), reason (short 1-sentence explanation).',
+    '2. ONLY set account_id when the email explicitly and unambiguously identifies the user\'s source payment account/bank/e-wallet (never guess from merchant name, recipient bank, or generic payment method lists). If multiple accounts match the same bank (e.g. two BCA accounts) and the email does not specify which one, pick the matching account with is_default: true, or return null if none is default. If unsure, ALWAYS return null.',
+    '3. type must be "expense", "income", or "transfer".',
+    '4. If type is "transfer", category_id MUST be null; if type is "expense" or "income", transfer_account_id MUST be null and category_id must match that type.',
+    '5. amount must be a positive number in IDR (no decimals unless needed), or null if unknown.',
+    '6. date must be YYYY-MM-DD, or null if unknown.',
+    '7. note must be concise (merchant + short context, max 80 chars).',
+    '8. Return ONLY valid JSON with keys: type, amount, date, account_id, transfer_account_id, category_id, note, confidence ("high"|"medium"|"low"), reason (short 1-sentence explanation).',
     '',
     `Accounts: ${JSON.stringify(accountList)}`,
     `Categories: ${JSON.stringify(categoryList)}`,
@@ -255,14 +377,16 @@ export async function classifyPendingTransaction({
   pending,
   accounts,
   categories,
+  defaultAccountId,
   signal,
 }: {
   pending: PendingTransaction
   accounts: Account[]
   categories: Category[]
+  defaultAccountId?: string
   signal?: AbortSignal
 }): Promise<GeminiClassificationResult> {
-  const prompt = buildClassificationPrompt(pending, accounts, categories)
+  const prompt = buildClassificationPrompt(pending, accounts, categories, defaultAccountId)
   const localKey = loadGeminiApiKey().trim()
 
   const headers: Record<string, string> = { 'Content-Type': 'application/json' }

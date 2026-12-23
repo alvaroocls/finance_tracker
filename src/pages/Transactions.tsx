@@ -251,7 +251,7 @@ export function Transactions() {
         }
       />
 
-      <div className="mb-4 grid gap-3 md:grid-cols-3">
+      <div className="mb-4 grid grid-cols-1 gap-3 md:grid-cols-3">
         <Card className="overflow-hidden p-0 md:col-span-2">
           <div className="grid grid-cols-2 divide-x divide-slate-100 dark:divide-white/[0.08]">
             <button
@@ -453,7 +453,7 @@ export function Transactions() {
                   {formatIDR(Math.abs(group.net))}
                 </span>
               </div>
-              <Card className="divide-y divide-slate-100 rounded-[22px] px-4 dark:divide-white/[0.08]">
+              <Card className="divide-y divide-slate-100 overflow-hidden rounded-[22px] px-4 dark:divide-white/[0.08]">
                 {group.items.map((transaction) => (
                   <TransactionItem
                     key={transaction.id}

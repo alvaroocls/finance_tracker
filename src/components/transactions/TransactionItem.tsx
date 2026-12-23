@@ -62,7 +62,7 @@ export const TransactionItem = memo(function TransactionItem({
   const accountColor = transaction.account?.color || '#6366f1'
 
   return (
-    <div className="group flex items-center gap-3 py-3 transition-colors">
+    <div className="group flex min-w-0 items-center gap-3 py-3 transition-colors">
       <div
         className={cn(
           'flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl',
@@ -78,8 +78,11 @@ export const TransactionItem = memo(function TransactionItem({
       </div>
 
       <div className="min-w-0 flex-1">
-        <div className="flex items-center justify-between gap-2">
-          <p className="truncate text-[14px] font-semibold leading-snug text-slate-950 dark:text-slate-100">
+        <div className="flex min-w-0 items-center justify-between gap-2">
+          <p
+            title={primaryTitle}
+            className="min-w-0 flex-1 truncate text-[14px] font-semibold leading-snug text-slate-950 dark:text-slate-100"
+          >
             {primaryTitle}
           </p>
           <p className={cn('num shrink-0 whitespace-nowrap text-[14px] font-semibold sm:hidden', amountTone)}>
@@ -87,9 +90,9 @@ export const TransactionItem = memo(function TransactionItem({
           </p>
         </div>
 
-        <div className="mt-0.5 flex items-center justify-between gap-2">
-          <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-slate-500 dark:text-slate-400">
-            <span className="inline-flex min-w-0 items-center gap-1.5">
+        <div className="mt-0.5 flex min-w-0 items-center justify-between gap-2">
+          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-slate-500 dark:text-slate-400">
+            <span className="inline-flex min-w-0 max-w-full items-center gap-1.5">
               <span
                 className="h-1.5 w-1.5 shrink-0 rounded-full"
                 style={{ backgroundColor: accountColor }}
@@ -99,7 +102,7 @@ export const TransactionItem = memo(function TransactionItem({
             {isTransfer && (
               <>
                 <span className="text-slate-400 dark:text-slate-500">→</span>
-                <span className="inline-flex min-w-0 items-center gap-1.5">
+                <span className="inline-flex min-w-0 max-w-full items-center gap-1.5">
                   <span
                     className="h-1.5 w-1.5 shrink-0 rounded-full"
                     style={{ backgroundColor: transaction.transfer_account?.color || '#6366f1' }}
@@ -111,12 +114,17 @@ export const TransactionItem = memo(function TransactionItem({
               </>
             )}
             {!isTransfer && noteText && (
-              <span className="truncate text-slate-400 dark:text-slate-500">
+              <span className="min-w-0 max-w-full truncate text-slate-400 dark:text-slate-500">
                 · {categoryTitle}
               </span>
             )}
             {isTransfer && noteText && (
-              <span className="truncate text-slate-400 dark:text-slate-500">· {noteText}</span>
+              <span
+                title={noteText}
+                className="min-w-0 max-w-full truncate text-slate-400 dark:text-slate-500"
+              >
+                · {noteText}
+              </span>
             )}
             {isPendingSync && (
               <Badge variant="warning" className="px-1.5 py-0 text-[10px]">
