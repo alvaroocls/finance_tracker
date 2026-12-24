@@ -168,6 +168,7 @@ export const SpendingDonutCard = memo(function SpendingDonutCard({
     topSlice && expense > 0 ? Math.round((topSlice.amount / expense) * 100) : 0
   const TopIcon = topSlice ? getCategoryIcon(topSlice.name, 'expense') : null
   const sliceStroke = isDark ? '#141720' : '#ffffff'
+  const isMultiSlice = spendingSlices.length > 1
 
   const renderSector = (props: PieSectorShapeProps) => {
     const isHighlighted = safeActiveIndex === props.index
@@ -182,10 +183,12 @@ export const SpendingDonutCard = memo(function SpendingDonutCard({
         outerRadius={isHighlighted ? baseOuter + 5 : baseOuter}
         startAngle={props.startAngle}
         endAngle={props.endAngle}
+        cornerRadius={isMultiSlice ? 12 : 0}
         fill={`url(#${gradientPrefix}-${props.index})`}
         fillOpacity={isDimmed ? 0.38 : 1}
         stroke={sliceStroke}
-        strokeWidth={spendingSlices.length > 1 ? 2 : 0}
+        strokeWidth={isMultiSlice ? 2.5 : 0}
+        strokeLinejoin="round"
         style={{
           cursor: onSelectCategory ? 'pointer' : undefined,
           transition: 'all 180ms ease-out',
@@ -202,7 +205,7 @@ export const SpendingDonutCard = memo(function SpendingDonutCard({
     const outerRadius = Number(props.outerRadius ?? 86)
     const midAngle = Number(props.midAngle ?? 0)
     const rad = Math.PI / 180
-    const radius = outerRadius * 0.64
+    const radius = outerRadius * 0.6
     const x = cx + radius * Math.cos(-midAngle * rad)
     const y = cy + radius * Math.sin(-midAngle * rad)
     const isDimmed = safeActiveIndex !== null && safeActiveIndex !== props.index
@@ -259,7 +262,7 @@ export const SpendingDonutCard = memo(function SpendingDonutCard({
           <>
             <div className="flex flex-col items-center">
               <div
-                className="mx-auto h-52 w-full max-w-[240px] drop-shadow-[0_12px_24px_rgba(15,23,42,0.14)] dark:drop-shadow-[0_14px_28px_rgba(0,0,0,0.45)]"
+                className="mx-auto h-52 w-full max-w-[240px] drop-shadow-[0_10px_22px_rgba(15,23,42,0.10)] dark:drop-shadow-[0_12px_26px_rgba(0,0,0,0.42)]"
                 onMouseLeave={() => setActiveIndex(null)}
               >
                 <ResponsiveContainer width="100%" height="100%">
@@ -274,9 +277,9 @@ export const SpendingDonutCard = memo(function SpendingDonutCard({
                           x2="1"
                           y2="1"
                         >
-                          <stop offset="0%" stopColor={mixHex(slice.color, '#ffffff', 0.22)} />
-                          <stop offset="55%" stopColor={slice.color} />
-                          <stop offset="100%" stopColor={mixHex(slice.color, '#0f172a', 0.14)} />
+                          <stop offset="0%" stopColor={mixHex(slice.color, '#ffffff', 0.28)} />
+                          <stop offset="60%" stopColor={slice.color} />
+                          <stop offset="100%" stopColor={mixHex(slice.color, '#0f172a', 0.08)} />
                         </linearGradient>
                       ))}
                     </defs>
@@ -288,10 +291,12 @@ export const SpendingDonutCard = memo(function SpendingDonutCard({
                       cy="50%"
                       innerRadius={0}
                       outerRadius={86}
+                      paddingAngle={isMultiSlice ? 2 : 0}
+                      cornerRadius={isMultiSlice ? 12 : 0}
                       startAngle={90}
                       endAngle={-270}
                       stroke={sliceStroke}
-                      strokeWidth={spendingSlices.length > 1 ? 2 : 0}
+                      strokeWidth={isMultiSlice ? 2.5 : 0}
                       shape={renderSector}
                       labelLine={false}
                       label={renderPercentLabel}

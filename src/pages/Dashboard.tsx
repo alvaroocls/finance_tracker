@@ -49,6 +49,7 @@ import {
   isoDate,
   periodCutoff,
   periodDaysElapsed,
+  periodDaysRemaining,
   periodKey,
   periodLabel,
   todayISO,
@@ -178,6 +179,7 @@ export function Dashboard() {
   const period = resolve(periodKeyValue)
   const cutoff = periodCutoff(period, today)
   const elapsedDays = periodDaysElapsed(period, today)
+  const remainingDays = periodDaysRemaining(period, today)
 
   const twoMonthsAgo = useMemo(() => isoDate(subMonths(new Date(), 2)), [])
   const initialFrom = twoMonthsAgo
@@ -506,6 +508,9 @@ export function Dashboard() {
   }, [allPeriodBudgets])
   const budgetAlerts = allPeriodBudgets.filter((budget) => budget.percent >= budget.threshold)
   const hasOverBudget = budgetAlerts.some((budget) => budget.percent > 100)
+  const hasBudgets = budgetSummary.totalAmount > 0
+  const safePerDay =
+    hasBudgets && remainingDays > 0 ? Math.max(0, budgetSummary.remaining) / remainingDays : null
 
   const dueRecurring = useMemo(() => {
     if (!periodsReady) return []
@@ -766,26 +771,6 @@ export function Dashboard() {
                   <ChevronRight className="h-3.5 w-3.5 text-slate-400" />
                 </span>
               </button>
-              <button
-                type="button"
-                onClick={() => setMoneyLeftDetailOpen(true)}
-                className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-lg py-0.5 text-left transition-colors hover:text-slate-950 dark:hover:text-white"
-              >
-                <span className="text-slate-500 dark:text-slate-400">Buffer</span>
-                <span className="flex items-center gap-1 font-semibold">
-                  <span
-                    className={cn(
-                      'num',
-                      moneyLeft.amount < 0
-                        ? 'text-rose-500 dark:text-rose-400'
-                        : 'text-emerald-600 dark:text-emerald-400',
-                    )}
-                  >
-                    {money(moneyLeft.amount)}
-                  </span>
-                  <ChevronRight className="h-3.5 w-3.5 text-slate-400" />
-                </span>
-              </button>
             </div>
           </Card>
 
@@ -824,6 +809,101 @@ export function Dashboard() {
                   <span className="hidden sm:inline">{showBalances ? `+${money(income)}` : HIDDEN_AMOUNT}</span>
                 </p>
               </button>
+            </div>
+          </Card>
+
+          <Card className="p-4 sm:p-5">
+            <p className="mb-3 text-xs font-semibold text-slate-500 dark:text-slate-400">
+              Budget &amp; buffer
+            </p>
+            <div className="grid grid-cols-3 divide-x divide-slate-100 text-center dark:divide-white/[0.08]">
+              <button
+                type="button"
+                onClick={() => navigate('/budgets')}
+                className="min-w-0 cursor-pointer rounded-xl px-2 py-1 transition-colors hover:bg-slate-50/90 dark:hover:bg-white/[0.04]"
+              >
+                <p className="text-[11px] font-medium text-slate-400 dark:text-slate-500">
+                  Budget left
+                </p>
+                {hasBudgets ? (
+                  <p
+                    title={money(budgetSummary.remaining)}
+                    className={cn(
+                      'num mt-1 truncate font-display text-base font-bold sm:text-lg',
+                      budgetSummary.remaining < 0
+                        ? 'text-rose-500 dark:text-rose-400'
+                        : 'text-slate-950 dark:text-white',
+                    )}
+                  >
+                    {compactMoney(budgetSummary.remaining)}
+                  </p>
+                ) : (
+                  <p className="mt-1 font-display text-base font-bold text-slate-400 sm:text-lg">
+                    —
+                  </p>
+                )}
+                <p className="mt-0.5 truncate text-[11px] text-slate-400 dark:text-slate-500">
+                  {!hasBudgets
+                    ? 'No budgets'
+                    : budgetSummary.remaining < 0
+                      ? 'over budget'
+                      : `${Math.max(0, Math.round(100 - budgetSummary.totalPercent))}% left`}
+                </p>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setMoneyLeftDetailOpen(true)}
+                className="min-w-0 cursor-pointer rounded-xl px-2 py-1 transition-colors hover:bg-slate-50/90 dark:hover:bg-white/[0.04]"
+              >
+                <p className="text-[11px] font-medium text-slate-400 dark:text-slate-500">
+                  Buffer
+                </p>
+                <p
+                  title={money(moneyLeft.amount)}
+                  className={cn(
+                    'num mt-1 truncate font-display text-base font-bold sm:text-lg',
+                    moneyLeft.amount < 0
+                      ? 'text-rose-500 dark:text-rose-400'
+                      : 'text-emerald-600 dark:text-emerald-400',
+                  )}
+                >
+                  {compactMoney(moneyLeft.amount)}
+                </p>
+                <p className="mt-0.5 truncate text-[11px] text-slate-400 dark:text-slate-500">
+                  Tap for detail
+                </p>
+              </button>
+
+              <div className="min-w-0 px-2 py-1">
+                <p className="text-[11px] font-medium text-slate-400 dark:text-slate-500">
+                  Safe / day
+                </p>
+                {safePerDay === null ? (
+                  <p className="mt-1 font-display text-base font-bold text-slate-400 sm:text-lg">
+                    —
+                  </p>
+                ) : (
+                  <p
+                    title={money(safePerDay)}
+                    className={cn(
+                      'num mt-1 truncate font-display text-base font-bold sm:text-lg',
+                      budgetSummary.remaining < 0
+                        ? 'text-rose-500 dark:text-rose-400'
+                        : 'text-slate-950 dark:text-white',
+                    )}
+                  >
+                    {compactMoney(safePerDay)}
+                  </p>
+                )}
+                <p className="mt-0.5 truncate text-[11px] text-slate-400 dark:text-slate-500">
+                  {remainingDays === 0
+                    ? 'Period ended'
+                    : !hasBudgets
+                      ? 'Set budgets'
+                      : `${remainingDays}d left`}
+                </p>
+              </div>
             </div>
           </Card>
 

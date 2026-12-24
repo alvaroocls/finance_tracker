@@ -316,6 +316,17 @@ export function periodDaysElapsed(period: PaycheckPeriod, today: string = todayI
   return Math.min(Math.max(elapsed, 1), total)
 }
 
+export function periodDaysRemaining(period: PaycheckPeriod, today: string = todayISO()): number {
+  if (today > period.end) return 0
+  if (today < period.start) return periodTotalDays(period)
+  return (
+    differenceInCalendarDays(
+      new Date(`${period.end}T00:00:00`),
+      new Date(`${today}T00:00:00`),
+    ) + 1
+  )
+}
+
 export function periodCutoff(period: PaycheckPeriod, today: string = todayISO()): string {
   return period.end < today ? period.end : today
 }
