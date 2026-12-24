@@ -629,20 +629,24 @@ export function demoGetAccountBalances(): AccountBalance[] {
   }))
 }
 
-export function demoSaveAccount(payload: AccountInput): void {
+export function demoSaveAccount(payload: AccountInput): string {
   const state = readState()
   const { id, ...fields } = payload
+  let savedId: string
   if (id) {
+    savedId = id
     state.accounts = state.accounts.map((acc) => (acc.id === id ? { ...acc, ...fields } : acc))
   } else {
+    savedId = nextDemoId('demo-acc')
     state.accounts.push({
-      id: nextDemoId('demo-acc'),
+      id: savedId,
       user_id: DEMO_USER_ID,
       ...fields,
       created_at: new Date().toISOString(),
     })
   }
   writeState(state)
+  return savedId
 }
 
 export function demoToggleArchiveAccount(id: string, archived: boolean): void {
