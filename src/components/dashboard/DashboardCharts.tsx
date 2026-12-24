@@ -173,17 +173,17 @@ export const SpendingDonutCard = memo(function SpendingDonutCard({
   const renderSector = (props: PieSectorShapeProps) => {
     const isHighlighted = safeActiveIndex === props.index
     const isDimmed = safeActiveIndex !== null && !isHighlighted
-    const baseOuter = Number(props.outerRadius ?? 86)
+    const baseOuter = Number(props.outerRadius ?? 100)
 
     return (
       <Sector
         cx={props.cx}
         cy={props.cy}
         innerRadius={0}
-        outerRadius={isHighlighted ? baseOuter + 5 : baseOuter}
+        outerRadius={isHighlighted ? baseOuter + 6 : baseOuter}
         startAngle={props.startAngle}
         endAngle={props.endAngle}
-        cornerRadius={isMultiSlice ? 12 : 0}
+        cornerRadius={isMultiSlice ? 14 : 0}
         fill={`url(#${gradientPrefix}-${props.index})`}
         fillOpacity={isDimmed ? 0.38 : 1}
         stroke={sliceStroke}
@@ -202,7 +202,7 @@ export const SpendingDonutCard = memo(function SpendingDonutCard({
     if (percent < 0.1) return null
     const cx = Number(props.cx ?? 0)
     const cy = Number(props.cy ?? 0)
-    const outerRadius = Number(props.outerRadius ?? 86)
+    const outerRadius = Number(props.outerRadius ?? 100)
     const midAngle = Number(props.midAngle ?? 0)
     const rad = Math.PI / 180
     const radius = outerRadius * 0.6
@@ -217,7 +217,7 @@ export const SpendingDonutCard = memo(function SpendingDonutCard({
         fill="#ffffff"
         textAnchor="middle"
         dominantBaseline="central"
-        className="pointer-events-none select-none text-[11px] font-bold"
+        className="pointer-events-none select-none text-xs font-bold"
         style={{
           opacity: isDimmed ? 0.35 : 1,
           filter: 'drop-shadow(0 1px 2px rgba(15,23,42,0.45))',
@@ -232,7 +232,7 @@ export const SpendingDonutCard = memo(function SpendingDonutCard({
   return (
     <div className="flex h-full flex-col gap-3">
       <Card
-        className="flex flex-1 flex-col justify-between p-5"
+        className="flex flex-1 flex-col p-5"
         onMouseLeave={() => setActiveIndex(null)}
       >
         <div className="mb-2 flex items-center justify-between gap-2">
@@ -246,8 +246,8 @@ export const SpendingDonutCard = memo(function SpendingDonutCard({
         </div>
 
         {spendingSlices.length === 0 ? (
-          <div className="flex min-h-[240px] flex-col items-center justify-center text-center">
-            <div className="h-36 w-36 rounded-full bg-gradient-to-br from-slate-100 to-slate-200/70 shadow-inner dark:from-white/[0.08] dark:to-white/[0.03]" />
+          <div className="flex min-h-[260px] flex-1 flex-col items-center justify-center text-center">
+            <div className="h-44 w-44 rounded-full bg-gradient-to-br from-slate-100 to-slate-200/70 shadow-inner dark:from-white/[0.08] dark:to-white/[0.03] lg:h-52 lg:w-52" />
             <div className="mt-4">
               <p className="text-xs font-medium text-slate-400 dark:text-slate-500">
                 Total spent
@@ -259,10 +259,10 @@ export const SpendingDonutCard = memo(function SpendingDonutCard({
             <p className="mt-2 text-xs text-slate-400">No expenses this period.</p>
           </div>
         ) : (
-          <>
-            <div className="flex flex-col items-center">
+          <div className="flex flex-1 flex-col items-center justify-center gap-5 py-2">
+            <div className="flex w-full flex-col items-center">
               <div
-                className="mx-auto h-52 w-full max-w-[240px] drop-shadow-[0_10px_22px_rgba(15,23,42,0.10)] dark:drop-shadow-[0_12px_26px_rgba(0,0,0,0.42)]"
+                className="mx-auto h-60 w-full max-w-[260px] drop-shadow-[0_10px_22px_rgba(15,23,42,0.10)] dark:drop-shadow-[0_12px_26px_rgba(0,0,0,0.42)] lg:h-72 lg:max-w-[320px]"
                 onMouseLeave={() => setActiveIndex(null)}
               >
                 <ResponsiveContainer width="100%" height="100%">
@@ -290,9 +290,9 @@ export const SpendingDonutCard = memo(function SpendingDonutCard({
                       cx="50%"
                       cy="50%"
                       innerRadius={0}
-                      outerRadius={86}
+                      outerRadius="86%"
                       paddingAngle={isMultiSlice ? 2 : 0}
-                      cornerRadius={isMultiSlice ? 12 : 0}
+                      cornerRadius={isMultiSlice ? 14 : 0}
                       startAngle={90}
                       endAngle={-270}
                       stroke={sliceStroke}
@@ -331,7 +331,7 @@ export const SpendingDonutCard = memo(function SpendingDonutCard({
                 </ResponsiveContainer>
               </div>
 
-              <div className="mt-1 flex min-h-[52px] max-w-full flex-col items-center justify-center text-center">
+              <div className="mt-2 flex min-h-[52px] max-w-full flex-col items-center justify-center text-center">
                 {activeSlice ? (
                   <>
                     <span className="inline-flex max-w-full items-center gap-1.5 text-xs font-medium text-slate-500 dark:text-slate-400">
@@ -367,7 +367,7 @@ export const SpendingDonutCard = memo(function SpendingDonutCard({
               </div>
             </div>
 
-            <div className="mt-4 flex flex-wrap items-center justify-center gap-1.5">
+            <div className="flex flex-wrap items-center justify-center gap-1.5">
               {spendingSlices.slice(0, 8).map((slice, index) => {
                 const pct = expense > 0 ? Math.round((slice.amount / expense) * 100) : 0
                 const isActive = safeActiveIndex === index
@@ -404,7 +404,7 @@ export const SpendingDonutCard = memo(function SpendingDonutCard({
                 )
               })}
             </div>
-          </>
+          </div>
         )}
       </Card>
 
