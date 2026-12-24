@@ -167,7 +167,7 @@ export const SpendingDonutCard = memo(function SpendingDonutCard({
   const topPercent =
     topSlice && expense > 0 ? Math.round((topSlice.amount / expense) * 100) : 0
   const TopIcon = topSlice ? getCategoryIcon(topSlice.name, 'expense') : null
-  const sliceStroke = isDark ? '#141720' : '#ffffff'
+  const sliceStroke = isDark ? '#151824' : '#fafbff'
   const isMultiSlice = spendingSlices.length > 1
 
   const renderSector = (props: PieSectorShapeProps) => {
@@ -232,7 +232,7 @@ export const SpendingDonutCard = memo(function SpendingDonutCard({
   return (
     <div className="flex h-full flex-col gap-3">
       <Card
-        className="flex flex-1 flex-col p-5"
+        className="flex flex-1 flex-col border-indigo-200/50 bg-gradient-to-br from-[#f5f7ff] via-[#fafbff] to-[#f1f4fc] p-5 dark:border-indigo-400/[0.13] dark:from-[#171b2b] dark:via-[#151824] dark:to-[#131622]"
         onMouseLeave={() => setActiveIndex(null)}
       >
         <div className="mb-2 flex items-center justify-between gap-2">
@@ -412,7 +412,7 @@ export const SpendingDonutCard = memo(function SpendingDonutCard({
         <button
           type="button"
           onClick={() => onSelectCategory?.(topSlice)}
-          className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-[20px] border border-slate-900/[0.04] bg-white px-4 py-3 text-left shadow-soft transition-colors hover:bg-slate-50/90 dark:border-white/[0.07] dark:bg-[#141720] dark:hover:bg-white/[0.04]"
+          className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-[20px] border border-violet-200/55 bg-gradient-to-r from-[#f3f0ff] via-[#f9f7ff] to-[#fdfcff] px-4 py-3 text-left shadow-soft transition-colors hover:from-[#ece7ff] hover:to-[#f6f3ff] dark:border-violet-400/[0.14] dark:from-[#1b182a] dark:via-[#171625] dark:to-[#151722] dark:hover:from-[#211d34] dark:hover:to-[#1a1c2a]"
         >
           <span className="flex min-w-0 items-center gap-2.5">
             <span
@@ -504,7 +504,7 @@ export const DailySpendingCard = memo(function DailySpendingCard({
   const axisColor = isDark ? '#94a3b8' : '#64748b'
 
   return (
-    <Card>
+    <Card className="border-slate-200/70 bg-gradient-to-br from-[#f7f9fc] via-[#ffffff] to-[#f2f6fb] dark:border-slate-400/[0.12] dark:from-[#151924] dark:via-[#141720] dark:to-[#121925]">
       <div className="flex flex-wrap items-center justify-between gap-2 p-5 pb-0">
         <div>
           <CardTitle>Daily spending</CardTitle>

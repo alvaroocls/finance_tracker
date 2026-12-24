@@ -678,7 +678,7 @@ export function Dashboard() {
         </div>
 
         <div className="order-1 min-w-0 space-y-3.5 lg:order-2 lg:col-span-7">
-          <Card className="p-5">
+          <Card className="border-sky-200/60 bg-gradient-to-br from-[#edf5ff] via-[#f6faff] to-[#edf9f7] p-5 dark:border-sky-400/[0.14] dark:from-[#121d2e] dark:via-[#131a26] dark:to-[#101e22]">
             <div className="flex items-center justify-between gap-3">
               <p className="text-[13px] font-medium text-slate-500 dark:text-slate-400">
                 Net worth
@@ -687,14 +687,14 @@ export function Dashboard() {
                 <button
                   type="button"
                   onClick={() => setNetWorthDetailOpen(true)}
-                  className="cursor-pointer rounded-full bg-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-600 transition-colors hover:bg-slate-200 hover:text-slate-950 dark:bg-white/10 dark:text-slate-300 dark:hover:bg-white/15 dark:hover:text-white"
+                  className="cursor-pointer rounded-full bg-white/80 px-3 py-1.5 text-xs font-semibold text-slate-600 ring-1 ring-sky-900/[0.06] transition-colors hover:bg-white hover:text-slate-950 dark:bg-white/10 dark:text-slate-300 dark:ring-0 dark:hover:bg-white/15 dark:hover:text-white"
                 >
                   Breakdown
                 </button>
                 <button
                   type="button"
                   onClick={() => setShowBalances((current) => !current)}
-                  className="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full bg-slate-100 text-slate-500 transition-colors hover:bg-slate-200 hover:text-slate-800 dark:bg-white/10 dark:text-slate-400 dark:hover:bg-white/15 dark:hover:text-white"
+                  className="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full bg-white/80 text-slate-500 ring-1 ring-sky-900/[0.06] transition-colors hover:bg-white hover:text-slate-800 dark:bg-white/10 dark:text-slate-400 dark:ring-0 dark:hover:bg-white/15 dark:hover:text-white"
                   aria-label={showBalances ? 'Hide balances' : 'Show balances'}
                 >
                   {showBalances ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
@@ -718,7 +718,7 @@ export function Dashboard() {
               </div>
             )}
 
-            <div className="mt-4 space-y-2 border-t border-slate-100 pt-3 text-[13px] dark:border-white/[0.08]">
+            <div className="mt-4 space-y-2 border-t border-sky-900/[0.08] pt-3 text-[13px] dark:border-white/[0.08]">
               <button
                 type="button"
                 onClick={() => setNetWorthDetailOpen(true)}
@@ -774,12 +774,12 @@ export function Dashboard() {
             </div>
           </Card>
 
-          <Card className="overflow-hidden p-0">
-            <div className="grid grid-cols-2 divide-x divide-slate-100 dark:divide-white/[0.08]">
+          <Card className="overflow-hidden border-slate-200/75 bg-gradient-to-r from-[#fff6f6] via-[#fcfcfe] to-[#f0f7ff] p-0 dark:border-white/[0.09] dark:from-[#1e151c] dark:via-[#161822] dark:to-[#121b29]">
+            <div className="grid grid-cols-2 divide-x divide-slate-900/[0.06] dark:divide-white/[0.08]">
               <button
                 type="button"
                 onClick={() => setChartDetail({ kind: 'expense' })}
-                className="cursor-pointer p-4 text-center transition-colors hover:bg-slate-50/80 dark:hover:bg-white/[0.03] sm:p-5"
+                className="cursor-pointer p-4 text-center transition-colors hover:bg-rose-500/[0.04] dark:hover:bg-rose-400/[0.06] sm:p-5"
               >
                 <p className="inline-flex items-center justify-center gap-1 text-xs font-medium text-slate-500 dark:text-slate-400">
                   <ArrowUp className="h-3 w-3" /> Total expenses
@@ -796,7 +796,7 @@ export function Dashboard() {
               <button
                 type="button"
                 onClick={() => setChartDetail({ kind: 'income' })}
-                className="cursor-pointer p-4 text-center transition-colors hover:bg-slate-50/80 dark:hover:bg-white/[0.03] sm:p-5"
+                className="cursor-pointer p-4 text-center transition-colors hover:bg-sky-500/[0.05] dark:hover:bg-sky-400/[0.06] sm:p-5"
               >
                 <p className="inline-flex items-center justify-center gap-1 text-xs font-medium text-slate-500 dark:text-slate-400">
                   <ArrowDown className="h-3 w-3" /> Total income
@@ -812,15 +812,15 @@ export function Dashboard() {
             </div>
           </Card>
 
-          <Card className="p-4 sm:p-5">
+          <Card className="border-emerald-200/60 bg-gradient-to-br from-[#ecf9f3] via-[#f5fcf9] to-[#eef8f7] p-4 dark:border-emerald-400/[0.14] dark:from-[#10201b] dark:via-[#121c1a] dark:to-[#11191d] sm:p-5">
             <p className="mb-3 text-xs font-semibold text-slate-500 dark:text-slate-400">
               Budget &amp; buffer
             </p>
-            <div className="grid grid-cols-3 divide-x divide-slate-100 text-center dark:divide-white/[0.08]">
+            <div className="grid grid-cols-3 divide-x divide-emerald-900/[0.08] text-center dark:divide-white/[0.08]">
               <button
                 type="button"
                 onClick={() => navigate('/budgets')}
-                className="min-w-0 cursor-pointer rounded-xl px-2 py-1 transition-colors hover:bg-slate-50/90 dark:hover:bg-white/[0.04]"
+                className="min-w-0 cursor-pointer rounded-xl px-2 py-1 transition-colors hover:bg-white/65 dark:hover:bg-white/[0.05]"
               >
                 <p className="text-[11px] font-medium text-slate-400 dark:text-slate-500">
                   Budget left
@@ -854,7 +854,7 @@ export function Dashboard() {
               <button
                 type="button"
                 onClick={() => setMoneyLeftDetailOpen(true)}
-                className="min-w-0 cursor-pointer rounded-xl px-2 py-1 transition-colors hover:bg-slate-50/90 dark:hover:bg-white/[0.04]"
+                className="min-w-0 cursor-pointer rounded-xl px-2 py-1 transition-colors hover:bg-white/65 dark:hover:bg-white/[0.05]"
               >
                 <p className="text-[11px] font-medium text-slate-400 dark:text-slate-500">
                   Buffer
@@ -907,11 +907,11 @@ export function Dashboard() {
             </div>
           </Card>
 
-          <Card className="p-4 sm:p-5">
+          <Card className="border-orange-200/55 bg-gradient-to-br from-[#fff6ee] via-[#fffaf5] to-[#fef4f3] p-4 dark:border-amber-400/[0.13] dark:from-[#211815] dark:via-[#1b1617] dark:to-[#1d1519] sm:p-5">
             <p className="mb-3 text-xs font-semibold text-slate-500 dark:text-slate-400">
               Expense
             </p>
-            <div className="grid grid-cols-3 divide-x divide-slate-100 text-center dark:divide-white/[0.08]">
+            <div className="grid grid-cols-3 divide-x divide-orange-900/[0.08] text-center dark:divide-white/[0.08]">
               <div className="min-w-0 px-2">
                 <p className="text-[11px] font-medium text-slate-400 dark:text-slate-500">Today</p>
                 <p
@@ -988,7 +988,7 @@ export function Dashboard() {
       </div>
 
       {dueRecurring.length > 0 && (
-        <Card className="mt-4">
+        <Card className="mt-4 border-amber-200/60 bg-gradient-to-br from-[#fffbf0] via-[#fffdf7] to-[#fff6ea] dark:border-amber-400/[0.14] dark:from-[#211c13] dark:via-[#1a1815] dark:to-[#1e1713]">
           <div className="flex flex-wrap items-center justify-between gap-2 p-5 pb-3">
             <div className="flex items-center gap-2">
               <CardTitle className="flex items-center gap-2">
@@ -1001,7 +1001,7 @@ export function Dashboard() {
             </Button>
           </div>
           <CardContent className="pt-0">
-            <div className="divide-y divide-slate-100 dark:divide-white/[0.08]">
+            <div className="divide-y divide-amber-900/[0.08] dark:divide-white/[0.08]">
               {dueRecurring.slice(0, 4).map(({ item, dueDate }) => (
                 <div
                   key={item.id}
@@ -1084,7 +1084,7 @@ export function Dashboard() {
             </Button>
           </div>
 
-          <Card className="p-4 sm:p-5">
+          <Card className="border-teal-200/55 bg-gradient-to-br from-[#eefaf8] via-[#f7fdfc] to-[#f1f8fc] p-4 dark:border-teal-400/[0.13] dark:from-[#101e22] dark:via-[#121b20] dark:to-[#131922] sm:p-5">
             {budgetHealth.length === 0 ? (
               <EmptyState
                 title="No category budgets"
@@ -1097,7 +1097,7 @@ export function Dashboard() {
               />
             ) : (
               <div>
-                <div className="border-b border-slate-100 pb-4 dark:border-white/[0.08]">
+                <div className="border-b border-teal-900/[0.08] pb-4 dark:border-white/[0.08]">
                   <div className="flex items-start justify-between gap-3">
                     <div>
                       <p className="text-xs font-semibold text-slate-950 dark:text-slate-100">
@@ -1167,7 +1167,7 @@ export function Dashboard() {
                             color: budget.color,
                           })
                         }
-                        className="-mx-2 flex w-[calc(100%+1rem)] cursor-pointer flex-col rounded-2xl px-2 py-1.5 text-left transition-colors hover:bg-slate-50/90 dark:hover:bg-white/[0.03]"
+                        className="-mx-2 flex w-[calc(100%+1rem)] cursor-pointer flex-col rounded-2xl px-2 py-1.5 text-left transition-colors hover:bg-white/65 dark:hover:bg-white/[0.04]"
                       >
                         <div className="flex items-center justify-between gap-2.5">
                           <div className="flex min-w-0 items-center gap-2.5">
@@ -1239,7 +1239,7 @@ export function Dashboard() {
           </div>
 
           {recentGroups.length === 0 ? (
-            <Card className="p-5">
+            <Card className="border-slate-200/75 bg-gradient-to-b from-white to-[#f8f9fd] p-5 dark:border-white/[0.09] dark:from-[#171923] dark:to-[#141620]">
               <EmptyState
                 title="No transactions yet"
                 description="Your latest activity will show up here."
@@ -1262,7 +1262,7 @@ export function Dashboard() {
                         : HIDDEN_AMOUNT}
                     </span>
                   </div>
-                  <Card className="divide-y divide-slate-100 overflow-hidden rounded-[22px] px-4 dark:divide-white/[0.08]">
+                  <Card className="divide-y divide-slate-100 overflow-hidden rounded-[22px] border-slate-200/75 bg-gradient-to-b from-white to-[#f8f9fd] px-4 dark:divide-white/[0.08] dark:border-white/[0.09] dark:from-[#171923] dark:to-[#141620]">
                     {group.items.map((transaction) => (
                       <TransactionItem
                         key={transaction.id}
