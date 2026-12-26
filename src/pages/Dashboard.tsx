@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
+import { lazy, Suspense, useCallback, useDeferredValue, useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { format, subMonths } from 'date-fns'
 import {
@@ -11,6 +11,7 @@ import {
   EyeOff,
   Plus,
   Repeat,
+  SlidersHorizontal,
   Wallet,
 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -25,6 +26,7 @@ import { Spinner } from '../components/ui/Spinner'
 import { PendingReviewSection } from '../components/transactions/PendingReviewSection'
 import { TransactionItem } from '../components/transactions/TransactionItem'
 import { groupTransactionsByDate } from '../lib/transactions'
+import { DashboardFilterBar } from '../components/dashboard/DashboardFilterBar'
 import type { ChartDetailSelection } from '../components/dashboard/ChartDetailModal'
 import type { DailyCategorySlice } from '../components/dashboard/DashboardCharts'
 import { useAccounts, useAccountBalances } from '../hooks/useAccounts'
@@ -53,8 +55,20 @@ import {
   periodLabel,
   todayISO,
 } from '../lib/dates'
+import {
+  countActiveDashboardFilters,
+  EMPTY_DASHBOARD_FILTERS,
+  getDashboardFilterSummary,
+  getDefaultBillCategoryIds,
+  getMatchingAccountIds,
+  hasActiveDashboardFilters,
+  matchesDashboardBudget,
+  matchesDashboardRecurring,
+  matchesDashboardTransaction,
+  type DashboardFilters,
+} from '../lib/dashboardFilters'
 import { formatCompact, formatIDR } from '../lib/money'
-import type { PendingTransaction } from '../lib/types'
+import type { PendingTransaction, TransactionWithRelations } from '../lib/types'
 
 const TransactionForm = lazy(() =>
   import('../components/transactions/TransactionForm').then((m) => ({
@@ -85,22 +99,6 @@ const ChartDetailModal = lazy(() =>
 
 const HIDDEN_AMOUNT = '••••••'
 const BALANCE_VISIBILITY_KEY = 'fin-dashboard-show-balances'
-const DAILY_EXCLUDED_CATEGORIES_KEY = 'fin-dashboard-daily-excluded-categories'
-const BILLS_CATEGORY_PATTERN = /bill|utilit/i
-
-function readSavedExcludedCategories(): string[] | null {
-  try {
-    const raw = localStorage.getItem(DAILY_EXCLUDED_CATEGORIES_KEY)
-    if (!raw) return null
-    const parsed: unknown = JSON.parse(raw)
-    if (Array.isArray(parsed) && parsed.every((item) => typeof item === 'string')) {
-      return parsed
-    }
-  } catch {
-    // ignore storage errors
-  }
-  return null
-}
 
 function DonutSkeleton() {
   return (
@@ -134,9 +132,11 @@ export function Dashboard() {
     () => localStorage.getItem(BALANCE_VISIBILITY_KEY) !== 'false',
   )
   const [selectedPeriod, setSelectedPeriod] = useState('')
+  const [filters, setFilters] = useState<DashboardFilters>(EMPTY_DASHBOARD_FILTERS)
+  const [filterOpen, setFilterOpen] = useState(false)
+  const deferredQuery = useDeferredValue(filters.search).trim().toLowerCase()
   const [moneyLeftDetailOpen, setMoneyLeftDetailOpen] = useState(false)
   const [chartDetail, setChartDetail] = useState<ChartDetailSelection | null>(null)
-  const [savedExcluded, setSavedExcluded] = useState<string[] | null>(readSavedExcludedCategories)
   const [reviewingPending, setReviewingPending] = useState<PendingTransaction | null>(null)
   const [dismissingPendingId, setDismissingPendingId] = useState<string | null>(null)
 
@@ -193,13 +193,44 @@ export function Dashboard() {
     { enabled: !isInitialLoading && initialTransactions.length < 8 },
   )
 
-  const activeAccountsCount = useMemo(
+  const defaultBillIds = useMemo(() => getDefaultBillCategoryIds(categories), [categories])
+  const matchingAccountIds = useMemo(
+    () => getMatchingAccountIds(accounts, filters),
+    [accounts, filters],
+  )
+  const categoryIdSet = useMemo(() => new Set(filters.categoryIds), [filters.categoryIds])
+  const hasActiveFilters = useMemo(() => hasActiveDashboardFilters(filters), [filters])
+  const activeFilterCount = useMemo(() => countActiveDashboardFilters(filters), [filters])
+  const filterSummary = useMemo(
+    () => getDashboardFilterSummary(filters, accounts, categories),
+    [filters, accounts, categories],
+  )
+  const matchesTx = useCallback(
+    (tx: TransactionWithRelations) =>
+      matchesDashboardTransaction(tx, filters, deferredQuery, matchingAccountIds, categoryIdSet),
+    [filters, deferredQuery, matchingAccountIds, categoryIdSet],
+  )
+  const resetFilters = useCallback(() => setFilters(EMPTY_DASHBOARD_FILTERS), [])
+
+  const totalActiveAccountsCount = useMemo(
     () => accounts.filter((account) => !account.archived).length,
     [accounts],
   )
+  const activeAccountsCount = useMemo(
+    () =>
+      matchingAccountIds
+        ? accounts.filter((account) => !account.archived && matchingAccountIds.has(account.id))
+            .length
+        : totalActiveAccountsCount,
+    [accounts, matchingAccountIds, totalActiveAccountsCount],
+  )
   const netWorth = useMemo(
-    () => balances.reduce((sum, row) => sum + Number(row.balance), 0),
-    [balances],
+    () =>
+      balances.reduce((sum, row) => {
+        if (matchingAccountIds && !matchingAccountIds.has(row.account_id)) return sum
+        return sum + Number(row.balance)
+      }, 0),
+    [balances, matchingAccountIds],
   )
 
   const currentPeriod = useMemo(
@@ -212,23 +243,78 @@ export function Dashboard() {
     [needsOlderPeriod, olderPeriodTransactions, initialTransactions, period.start, cutoff],
   )
 
+  const filteredCurrentPeriod = useMemo(
+    () => (hasActiveFilters ? currentPeriod.filter(matchesTx) : currentPeriod),
+    [currentPeriod, hasActiveFilters, matchesTx],
+  )
+
   const recurringItems = useMemo(
     () => (periodsReady ? (recurringData?.items ?? []) : []),
     [periodsReady, recurringData?.items],
   )
 
+  const filteredRecurringItems = useMemo(
+    () =>
+      hasActiveFilters
+        ? recurringItems.filter((item) =>
+            matchesDashboardRecurring(
+              item,
+              filters,
+              deferredQuery,
+              matchingAccountIds,
+              categoryIdSet,
+            ),
+          )
+        : recurringItems,
+    [recurringItems, hasActiveFilters, filters, deferredQuery, matchingAccountIds, categoryIdSet],
+  )
+
+  const categoryMap = useMemo(
+    () => new Map(categories.map((item) => [item.id, item])),
+    [categories],
+  )
+
+  const filteredBudgets = useMemo(
+    () =>
+      hasActiveFilters
+        ? budgets.filter((budget) =>
+            matchesDashboardBudget(
+              budget,
+              categoryMap.get(budget.category_id ?? '')?.name ?? '',
+              filters,
+              deferredQuery,
+              categoryIdSet,
+            ),
+          )
+        : budgets,
+    [budgets, hasActiveFilters, categoryMap, filters, deferredQuery, categoryIdSet],
+  )
+
+  const hasAnyPeriodBudgets = useMemo(
+    () => budgets.some((budget) => budget.period === periodKeyValue && Boolean(budget.category_id)),
+    [budgets, periodKeyValue],
+  )
+
   const moneyLeft = useMemo(
     () =>
       calculateMoneyLeftToSave(
-        currentPeriod,
-        budgets,
+        filteredCurrentPeriod,
+        filteredBudgets,
         contributions,
         periodKeyValue,
         period,
         cutoff,
-        recurringItems,
+        filteredRecurringItems,
       ),
-    [currentPeriod, budgets, contributions, periodKeyValue, period, cutoff, recurringItems],
+    [
+      filteredCurrentPeriod,
+      filteredBudgets,
+      contributions,
+      periodKeyValue,
+      period,
+      cutoff,
+      filteredRecurringItems,
+    ],
   )
 
   const { income, expense, todayExpense, todayCount } = useMemo(() => {
@@ -236,7 +322,7 @@ export function Dashboard() {
     let expenseTotal = 0
     let dayExpense = 0
     let dayCount = 0
-    for (const transaction of currentPeriod) {
+    for (const transaction of filteredCurrentPeriod) {
       if (transaction.type === 'income') incomeTotal += Number(transaction.amount)
       if (transaction.type === 'expense') {
         const amt = Number(transaction.amount)
@@ -253,7 +339,7 @@ export function Dashboard() {
       todayExpense: dayExpense,
       todayCount: dayCount,
     }
-  }, [currentPeriod, today])
+  }, [filteredCurrentPeriod, today])
 
   const prevExpensePercent = useMemo(() => {
     const idx = periods.findIndex((item) => periodKey(item) === periodKeyValue)
@@ -261,65 +347,21 @@ export function Dashboard() {
     const prev = periods[idx - 1]
     if (!prev || prev.start < initialFrom) return null
     const prevExpense = initialTransactions
-      .filter((tx) => tx.type === 'expense' && tx.date >= prev.start && tx.date <= prev.end)
+      .filter(
+        (tx) =>
+          tx.type === 'expense' &&
+          tx.date >= prev.start &&
+          tx.date <= prev.end &&
+          (!hasActiveFilters || matchesTx(tx)),
+      )
       .reduce((sum, tx) => sum + Number(tx.amount), 0)
     if (prevExpense <= 0) return null
     return ((expense - prevExpense) / prevExpense) * 100
-  }, [periods, periodKeyValue, initialFrom, initialTransactions, expense])
-
-  const expenseCategories = useMemo(
-    () => categories.filter((category) => category.type === 'expense'),
-    [categories],
-  )
-  const defaultBillIds = useMemo(
-    () =>
-      expenseCategories
-        .filter((category) => BILLS_CATEGORY_PATTERN.test(category.name))
-        .map((category) => category.id),
-    [expenseCategories],
-  )
-  const excludedCategoryIds = useMemo(() => {
-    const raw = savedExcluded ?? defaultBillIds
-    const validIds = new Set(expenseCategories.map((category) => category.id))
-    return raw.filter((id) => validIds.has(id))
-  }, [savedExcluded, defaultBillIds, expenseCategories])
-  const excludedCategorySet = useMemo(
-    () => new Set(excludedCategoryIds),
-    [excludedCategoryIds],
-  )
-
-  const updateExcludedCategories = useCallback((next: string[]) => {
-    setSavedExcluded(next)
-    try {
-      localStorage.setItem(DAILY_EXCLUDED_CATEGORIES_KEY, JSON.stringify(next))
-    } catch {
-      // ignore storage errors
-    }
-  }, [])
-
-  const toggleDailyCategory = useCallback(
-    (id: string) => {
-      const next = excludedCategorySet.has(id)
-        ? excludedCategoryIds.filter((item) => item !== id)
-        : [...excludedCategoryIds, id]
-      updateExcludedCategories(next)
-    },
-    [excludedCategoryIds, excludedCategorySet, updateExcludedCategories],
-  )
-
-  const showAllDailyCategories = useCallback(
-    () => updateExcludedCategories([]),
-    [updateExcludedCategories],
-  )
-
-  const excludeBillsDailyCategories = useCallback(
-    () => updateExcludedCategories(defaultBillIds),
-    [defaultBillIds, updateExcludedCategories],
-  )
+  }, [periods, periodKeyValue, initialFrom, initialTransactions, expense, hasActiveFilters, matchesTx])
 
   const spendingSlices = useMemo(() => {
     const map = new Map<string, DailyCategorySlice>()
-    for (const transaction of currentPeriod) {
+    for (const transaction of filteredCurrentPeriod) {
       if (transaction.type !== 'expense') continue
       const key = transaction.category?.id ?? 'uncategorized'
       const entry =
@@ -334,13 +376,12 @@ export function Dashboard() {
       map.set(key, entry)
     }
     return [...map.values()].sort((a, b) => b.amount - a.amount)
-  }, [currentPeriod])
+  }, [filteredCurrentPeriod])
 
   const dailySpending = useMemo(() => {
     const byDate = new Map<string, Map<string, DailyCategorySlice>>()
-    for (const transaction of currentPeriod) {
+    for (const transaction of filteredCurrentPeriod) {
       if (transaction.type !== 'expense') continue
-      if (transaction.category_id && excludedCategorySet.has(transaction.category_id)) continue
       const dayCategories = byDate.get(transaction.date) ?? new Map<string, DailyCategorySlice>()
       const key = transaction.category?.id ?? 'uncategorized'
       const entry =
@@ -366,26 +407,21 @@ export function Dashboard() {
         categories: dayCategories,
       }
     })
-  }, [currentPeriod, excludedCategorySet, period.start, cutoff])
+  }, [filteredCurrentPeriod, period.start, cutoff])
 
   const chartDetailTransactions = useMemo(() => {
     if (!chartDetail) return []
     if (chartDetail.kind === 'day') {
-      return currentPeriod
-        .filter(
-          (tx) =>
-            tx.type === 'expense' &&
-            tx.date === chartDetail.date &&
-            !(tx.category_id && excludedCategorySet.has(tx.category_id)),
-        )
+      return filteredCurrentPeriod
+        .filter((tx) => tx.type === 'expense' && tx.date === chartDetail.date)
         .sort((a, b) => Number(b.amount) - Number(a.amount))
     }
     if (chartDetail.kind === 'income' || chartDetail.kind === 'expense') {
-      return currentPeriod
+      return filteredCurrentPeriod
         .filter((tx) => tx.type === chartDetail.kind)
         .sort((a, b) => b.date.localeCompare(a.date) || Number(b.amount) - Number(a.amount))
     }
-    return currentPeriod
+    return filteredCurrentPeriod
       .filter(
         (tx) =>
           tx.type === 'expense' &&
@@ -394,7 +430,7 @@ export function Dashboard() {
             : tx.category_id === chartDetail.id),
       )
       .sort((a, b) => b.date.localeCompare(a.date) || Number(b.amount) - Number(a.amount))
-  }, [chartDetail, currentPeriod, excludedCategorySet])
+  }, [chartDetail, filteredCurrentPeriod])
 
   const dailySpendingTotal = useMemo(
     () => dailySpending.reduce((sum, row) => sum + row.Expense, 0),
@@ -406,7 +442,7 @@ export function Dashboard() {
 
   const spentByCategory = useMemo(() => {
     const map = new Map<string, number>()
-    for (const transaction of currentPeriod) {
+    for (const transaction of filteredCurrentPeriod) {
       if (transaction.type !== 'expense' || !transaction.category_id) continue
       map.set(
         transaction.category_id,
@@ -414,11 +450,10 @@ export function Dashboard() {
       )
     }
     return map
-  }, [currentPeriod])
+  }, [filteredCurrentPeriod])
 
   const allPeriodBudgets = useMemo(() => {
-    const categoryMap = new Map(categories.map((item) => [item.id, item]))
-    return budgets
+    return filteredBudgets
       .filter((budget) => budget.period === periodKeyValue && Boolean(budget.category_id))
       .map((budget) => {
         const spent = spentByCategory.get(budget.category_id ?? '') ?? 0
@@ -437,7 +472,7 @@ export function Dashboard() {
         }
       })
       .sort((a, b) => b.percent - a.percent)
-  }, [budgets, periodKeyValue, spentByCategory, categories])
+  }, [filteredBudgets, periodKeyValue, spentByCategory, categoryMap])
 
   const budgetHealth = allPeriodBudgets
   const budgetSummary = useMemo(() => {
@@ -456,18 +491,19 @@ export function Dashboard() {
 
   const dueRecurring = useMemo(() => {
     if (!periodsReady) return []
-    return (recurringData?.items ?? [])
+    return filteredRecurringItems
       .filter((item) => item.active && item.last_logged_period !== periodKeyValue)
       .map((item) => ({
         item,
         dueDate: dueDateInPeriod(period, item.day_of_month),
       }))
       .sort((a, b) => a.dueDate.localeCompare(b.dueDate))
-  }, [periodsReady, recurringData?.items, periodKeyValue, period])
+  }, [periodsReady, filteredRecurringItems, periodKeyValue, period])
 
+  const recentSource = initialTransactions.length >= 6 ? initialTransactions : recentFallback
   const recent = useMemo(
-    () => (initialTransactions.length >= 6 ? initialTransactions.slice(0, 6) : recentFallback),
-    [initialTransactions, recentFallback],
+    () => (hasActiveFilters ? recentSource.filter(matchesTx) : recentSource).slice(0, 6),
+    [recentSource, hasActiveFilters, matchesTx],
   )
   const recentGroups = useMemo(() => groupTransactionsByDate(recent), [recent])
 
@@ -517,6 +553,25 @@ export function Dashboard() {
             />
             <button
               type="button"
+              onClick={() => setFilterOpen((open) => !open)}
+              aria-expanded={filterOpen}
+              className={cn(
+                'inline-flex h-10 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border px-3.5 text-xs font-semibold transition-colors',
+                filterOpen || activeFilterCount > 0
+                  ? 'border-slate-900 bg-slate-950 text-white dark:border-white dark:bg-white dark:text-slate-950'
+                  : 'glass-pill border-transparent text-slate-700 hover:text-slate-950 dark:text-slate-200 dark:hover:text-white',
+              )}
+            >
+              <SlidersHorizontal className="h-3.5 w-3.5" />
+              <span>Filters</span>
+              {activeFilterCount > 0 && (
+                <span className="rounded-full bg-rose-500 px-1.5 py-0.5 text-[10px] font-bold leading-none text-white">
+                  {activeFilterCount}
+                </span>
+              )}
+            </button>
+            <button
+              type="button"
               onClick={() => setShowBalances((current) => !current)}
               aria-label="Toggle balance visibility"
               aria-pressed={!showBalances}
@@ -530,6 +585,17 @@ export function Dashboard() {
             </Button>
           </div>
         }
+      />
+
+      <DashboardFilterBar
+        open={filterOpen}
+        filters={filters}
+        onChange={setFilters}
+        onReset={resetFilters}
+        accounts={accounts}
+        categories={categories}
+        defaultBillIds={defaultBillIds}
+        isDark={isDark}
       />
 
       {accounts.length === 0 && (
@@ -624,9 +690,16 @@ export function Dashboard() {
           <Card className="p-5">
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
-                <p className="text-[13px] font-medium text-slate-500 dark:text-slate-400">
-                  Net worth
-                </p>
+                <div className="flex items-center gap-2">
+                  <p className="text-[13px] font-medium text-slate-500 dark:text-slate-400">
+                    Net worth
+                  </p>
+                  {matchingAccountIds !== null && (
+                    <Badge variant="default" className="px-2 py-0.5 text-[10px]">
+                      Filtered
+                    </Badge>
+                  )}
+                </div>
                 <p className="num mt-1 truncate font-display text-[28px] font-extrabold leading-tight tracking-tight text-slate-950 dark:text-white sm:text-[32px]">
                   {money(netWorth)}
                 </p>
@@ -781,14 +854,9 @@ export function Dashboard() {
             isDark={isDark}
             money={money}
             compactMoney={compactMoney}
-            expenseCategories={expenseCategories}
-            excludedCategoryIds={excludedCategoryIds}
-            onToggleCategory={toggleDailyCategory}
-            onShowAllCategories={showAllDailyCategories}
-            onExcludeBills={excludeBillsDailyCategories}
-            hasBillCategory={defaultBillIds.length > 0}
+            filterLabel={filterSummary}
             onSelectDay={handleSelectDay}
-            periodTransactions={currentPeriod}
+            periodTransactions={filteredCurrentPeriod}
             hideAmount={!showBalances}
           />
         </Suspense>
@@ -893,15 +961,27 @@ export function Dashboard() {
 
           <Card className="p-4 sm:p-5">
             {budgetHealth.length === 0 ? (
-              <EmptyState
-                title="No category budgets"
-                description="Set budgets to monitor your spending."
-                action={
-                  <Button variant="outline" size="sm" onClick={() => navigate('/budgets')}>
-                    Set budgets
-                  </Button>
-                }
-              />
+              hasActiveFilters && hasAnyPeriodBudgets ? (
+                <EmptyState
+                  title="No matching budgets"
+                  description="Try adjusting or clearing your active filters."
+                  action={
+                    <Button variant="outline" size="sm" onClick={resetFilters}>
+                      Clear filters
+                    </Button>
+                  }
+                />
+              ) : (
+                <EmptyState
+                  title="No category budgets"
+                  description="Set budgets to monitor your spending."
+                  action={
+                    <Button variant="outline" size="sm" onClick={() => navigate('/budgets')}>
+                      Set budgets
+                    </Button>
+                  }
+                />
+              )
             ) : (
               <div>
                 <div className="border-b border-slate-100 pb-4 dark:border-white/[0.08]">
@@ -1047,15 +1127,31 @@ export function Dashboard() {
 
           {recentGroups.length === 0 ? (
             <Card className="p-5">
-              <EmptyState
-                title="No transactions yet"
-                description="Your latest activity will show up here."
-                action={
-                  <Button variant="outline" size="sm" onClick={() => navigate('/transactions?new=1')}>
-                    Add transaction
-                  </Button>
-                }
-              />
+              {hasActiveFilters ? (
+                <EmptyState
+                  title="No matching transactions"
+                  description="Try adjusting or clearing your active filters."
+                  action={
+                    <Button variant="outline" size="sm" onClick={resetFilters}>
+                      Clear filters
+                    </Button>
+                  }
+                />
+              ) : (
+                <EmptyState
+                  title="No transactions yet"
+                  description="Your latest activity will show up here."
+                  action={
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => navigate('/transactions?new=1')}
+                    >
+                      Add transaction
+                    </Button>
+                  }
+                />
+              )}
             </Card>
           ) : (
             <div className="space-y-3">
@@ -1106,7 +1202,7 @@ export function Dashboard() {
             transactions={chartDetailTransactions}
             period={period}
             totalPeriodExpense={expense}
-            excludedCount={excludedCategoryIds.length}
+            excludedCount={filters.categoryMode === 'exclude' ? filters.categoryIds.length : 0}
             hideAmount={!showBalances}
             money={money}
               onOpenTransactions={() => {

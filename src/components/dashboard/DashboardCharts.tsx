@@ -1,6 +1,6 @@
 import { memo, useMemo, useState } from 'react'
 import { format } from 'date-fns'
-import { BarChart3, CalendarDays, ChevronRight, SlidersHorizontal } from 'lucide-react'
+import { BarChart3, CalendarDays, ChevronRight } from 'lucide-react'
 import {
   Bar,
   BarChart,
@@ -20,7 +20,7 @@ import { SpendingCalendar } from '../transactions/SpendingCalendar'
 import { getCategoryIcon } from '../../lib/categoryIcons'
 import { cn } from '../../lib/cn'
 import { periodLabel, type PaycheckPeriod } from '../../lib/dates'
-import type { Category, TransactionWithRelations } from '../../lib/types'
+import type { TransactionWithRelations } from '../../lib/types'
 
 export type DailyCategorySlice = { id: string; name: string; color: string; amount: number }
 export type DailySpendingPoint = {
@@ -229,12 +229,7 @@ interface DailySpendingCardProps {
   isDark: boolean
   money: MoneyFormatter
   compactMoney: MoneyFormatter
-  expenseCategories: Category[]
-  excludedCategoryIds: string[]
-  onToggleCategory: (id: string) => void
-  onShowAllCategories: () => void
-  onExcludeBills: () => void
-  hasBillCategory: boolean
+  filterLabel?: string | null
   onSelectDay?: (date: string) => void
   periodTransactions?: TransactionWithRelations[]
   hideAmount?: boolean
@@ -248,36 +243,12 @@ export const DailySpendingCard = memo(function DailySpendingCard({
   isDark,
   money,
   compactMoney,
-  expenseCategories,
-  excludedCategoryIds,
-  onToggleCategory,
-  onShowAllCategories,
-  onExcludeBills,
-  hasBillCategory,
+  filterLabel = null,
   onSelectDay,
   periodTransactions,
   hideAmount = false,
 }: DailySpendingCardProps) {
-  const [filterOpen, setFilterOpen] = useState(false)
   const [chartView, setChartView] = useState<'bars' | 'calendar'>('calendar')
-  const excludedSet = useMemo(() => new Set(excludedCategoryIds), [excludedCategoryIds])
-  const excludedNames = expenseCategories
-    .filter((category) => excludedSet.has(category.id))
-    .map((category) => category.name)
-  const excludedLabel =
-    excludedNames.length === 0
-      ? null
-      : excludedNames.length === 1
-        ? `Excl. ${excludedNames[0]}`
-        : `Excl. ${excludedNames.length} categories`
-
-  const filteredCalendarTransactions = useMemo(
-    () =>
-      (periodTransactions ?? []).filter(
-        (tx) => !(tx.type === 'expense' && tx.category_id && excludedSet.has(tx.category_id)),
-      ),
-    [periodTransactions, excludedSet],
-  )
 
   const gridColor = isDark ? 'rgba(148, 163, 184, 0.12)' : 'rgba(100, 116, 139, 0.12)'
   const axisColor = isDark ? '#94a3b8' : '#64748b'
@@ -289,7 +260,7 @@ export const DailySpendingCard = memo(function DailySpendingCard({
           <CardTitle>Daily spending</CardTitle>
           <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
             {periodLabel(period)}
-            {excludedLabel ? ` · ${excludedLabel}` : ''}
+            {filterLabel ? ` · ${filterLabel}` : ''}
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -332,92 +303,8 @@ export const DailySpendingCard = memo(function DailySpendingCard({
               </button>
             </div>
           )}
-          {expenseCategories.length > 0 && (
-            <button
-              type="button"
-              onClick={() => setFilterOpen((open) => !open)}
-              aria-expanded={filterOpen}
-              className={cn(
-                'inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-semibold transition-colors',
-                filterOpen || excludedNames.length > 0
-                  ? 'border-slate-900 bg-slate-950 text-white dark:border-white dark:bg-white dark:text-slate-950'
-                  : 'border-slate-200/80 bg-slate-100/80 text-slate-700 hover:bg-slate-200/70 dark:border-white/10 dark:bg-white/5 dark:text-slate-200 dark:hover:bg-white/10',
-              )}
-            >
-              <SlidersHorizontal className="h-3 w-3" />
-              Filter
-              {excludedNames.length > 0 && (
-                <span className="rounded-full bg-rose-500 px-1.5 text-[10px] font-bold text-white">
-                  -{excludedNames.length}
-                </span>
-              )}
-            </button>
-          )}
         </div>
       </div>
-
-      {filterOpen && expenseCategories.length > 0 && (
-        <div className="mx-5 mt-3 rounded-2xl border border-slate-200/70 bg-slate-50/90 p-3 dark:border-white/10 dark:bg-white/[0.03]">
-          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-            <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-              Tap categories to include or exclude from daily spending
-            </span>
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                disabled={excludedNames.length === 0}
-                onClick={onShowAllCategories}
-                className="cursor-pointer rounded-full px-2.5 py-0.5 text-[11px] font-semibold text-slate-600 transition-colors hover:bg-slate-200/70 disabled:cursor-not-allowed disabled:opacity-40 dark:text-slate-300 dark:hover:bg-white/10"
-              >
-                Show all
-              </button>
-              {hasBillCategory && (
-                <button
-                  type="button"
-                  onClick={onExcludeBills}
-                  className="cursor-pointer rounded-full bg-slate-200/70 px-2.5 py-0.5 text-[11px] font-semibold text-slate-700 transition-colors hover:bg-slate-200 dark:bg-white/10 dark:text-slate-200 dark:hover:bg-white/15"
-                >
-                  Excl. bills
-                </button>
-              )}
-            </div>
-          </div>
-          <div className="flex flex-wrap gap-1.5">
-            {expenseCategories.map((category) => {
-              const isExcluded = excludedSet.has(category.id)
-              return (
-                <button
-                  key={category.id}
-                  type="button"
-                  aria-pressed={!isExcluded}
-                  onClick={() => onToggleCategory(category.id)}
-                  style={
-                    isExcluded
-                      ? undefined
-                      : {
-                          backgroundColor: `${category.color}20`,
-                          color: isDark
-                            ? category.color
-                            : `color-mix(in srgb, ${category.color} 78%, #0f172a)`,
-                        }
-                  }
-                  className={cn(
-                    'inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-colors',
-                    isExcluded &&
-                      'border border-slate-200/80 bg-transparent text-slate-400 line-through opacity-60 hover:opacity-90 dark:border-white/10 dark:text-slate-500',
-                  )}
-                >
-                  <span
-                    className="h-2 w-2 rounded-full"
-                    style={{ backgroundColor: category.color }}
-                  />
-                  {category.name}
-                </button>
-              )
-            })}
-          </div>
-        </div>
-      )}
 
       <CardContent>
         {isLoading ? (
@@ -427,15 +314,15 @@ export const DailySpendingCard = memo(function DailySpendingCard({
         ) : chartView === 'calendar' && periodTransactions ? (
           <SpendingCalendar
             period={period}
-            transactions={filteredCalendarTransactions}
+            transactions={periodTransactions}
             hideAmount={hideAmount}
             embedded
           />
         ) : !hasCashflow ? (
           <div className="flex h-60 items-center justify-center">
             <p className="text-xs text-slate-400">
-              {excludedNames.length > 0
-                ? 'No spending for the selected categories.'
+              {filterLabel
+                ? 'No spending matches the active filters.'
                 : 'No spending in this period yet.'}
             </p>
           </div>
