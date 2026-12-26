@@ -6,6 +6,7 @@ import {
   ArrowDown,
   ArrowRight,
   ArrowUp,
+  ChevronDown,
   ChevronRight,
   Eye,
   EyeOff,
@@ -609,46 +610,57 @@ export function Dashboard() {
         title="Dashboard"
         description={`${period.isCustom ? (period.label ? `${period.label} · ` : 'Custom period · ') : period.isFallback ? 'Monthly period · ' : 'Paycheck period · '}${periodLabel(period)}`}
         action={
-          <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+          <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center">
             <PeriodPicker
               periods={periods}
               value={periodKeyValue}
               onChange={setSelectedPeriod}
               ariaLabel="Dashboard pay period"
-              className="min-w-0 flex-1 sm:flex-none"
+              className="w-full sm:w-auto"
             />
-            <button
-              type="button"
-              onClick={() => setFilterOpen((open) => !open)}
-              aria-expanded={filterOpen}
-              className={cn(
-                'inline-flex h-10 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border px-3.5 text-xs font-semibold transition-colors',
-                filterOpen || activeFilterCount > 0
-                  ? 'border-slate-900 bg-slate-950 text-white dark:border-white dark:bg-white dark:text-slate-950'
-                  : 'glass-pill border-transparent text-slate-700 hover:text-slate-950 dark:text-slate-200 dark:hover:text-white',
-              )}
-            >
-              <SlidersHorizontal className="h-3.5 w-3.5" />
-              <span>Filters</span>
-              {activeFilterCount > 0 && (
-                <span className="rounded-full bg-rose-500 px-1.5 py-0.5 text-[10px] font-bold leading-none text-white">
-                  {activeFilterCount}
-                </span>
-              )}
-            </button>
-            <button
-              type="button"
-              onClick={() => setShowBalances((current) => !current)}
-              aria-label="Toggle balance visibility"
-              aria-pressed={!showBalances}
-              title={showBalances ? 'Hide balances' : 'Show balances'}
-              className="glass-pill flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full text-slate-700 transition-colors hover:text-slate-950 dark:text-slate-200 dark:hover:text-white"
-            >
-              {showBalances ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-            </button>
-            <Button onClick={() => navigate('/transactions?new=1')}>
-              <Plus className="h-4 w-4" /> Add transaction
-            </Button>
+            <div className="flex items-center gap-2 sm:contents">
+              <button
+                type="button"
+                onClick={() => setFilterOpen((open) => !open)}
+                aria-expanded={filterOpen}
+                className={cn(
+                  'inline-flex h-10 flex-1 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-full border px-3.5 text-xs font-semibold transition-colors sm:flex-none',
+                  filterOpen || activeFilterCount > 0
+                    ? 'border-slate-900 bg-slate-950 text-white dark:border-white dark:bg-white dark:text-slate-950'
+                    : 'glass-pill border-transparent text-slate-700 hover:text-slate-950 dark:text-slate-200 dark:hover:text-white',
+                )}
+              >
+                <SlidersHorizontal className="h-3.5 w-3.5" />
+                <span>Filters</span>
+                {activeFilterCount > 0 && (
+                  <span className="rounded-full bg-rose-500 px-1.5 py-0.5 text-[10px] font-bold leading-none text-white">
+                    {activeFilterCount}
+                  </span>
+                )}
+                <ChevronDown
+                  className={cn(
+                    'h-3.5 w-3.5 transition-transform',
+                    filterOpen && 'rotate-180',
+                  )}
+                />
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowBalances((current) => !current)}
+                aria-label="Toggle balance visibility"
+                aria-pressed={!showBalances}
+                title={showBalances ? 'Hide balances' : 'Show balances'}
+                className="glass-pill hidden h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full text-slate-700 transition-colors hover:text-slate-950 dark:text-slate-200 dark:hover:text-white sm:flex"
+              >
+                {showBalances ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+              </button>
+              <Button
+                onClick={() => navigate('/transactions?new=1')}
+                className="flex-1 justify-center whitespace-nowrap px-3.5 text-xs sm:flex-none sm:px-4.5 sm:text-sm"
+              >
+                <Plus className="h-4 w-4" /> Add transaction
+              </Button>
+            </div>
           </div>
         }
       />

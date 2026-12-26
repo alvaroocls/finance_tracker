@@ -148,13 +148,13 @@ export function DashboardFilterBar({
     if (!hasActiveFilters) return null
 
     return (
-      <div className="mb-4 flex flex-wrap items-center gap-1.5 px-0.5">
+      <div className="mb-4 flex items-center gap-1.5 overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible sm:pb-0">
         {filters.search.trim() && (
           <button
             type="button"
             onClick={() => onChange({ ...filters, search: '' })}
             aria-label={`Remove search filter ${filters.search.trim()}`}
-            className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-slate-200/80 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 transition-colors hover:bg-slate-100 dark:border-white/10 dark:bg-white/[0.06] dark:text-slate-200 dark:hover:bg-white/10"
+            className="inline-flex shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap rounded-full border border-slate-200/80 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 transition-colors hover:bg-slate-100 dark:border-white/10 dark:bg-white/[0.06] dark:text-slate-200 dark:hover:bg-white/10"
           >
             <span>&ldquo;{filters.search.trim()}&rdquo;</span>
             <X className="h-3 w-3 text-slate-400" />
@@ -167,7 +167,7 @@ export function DashboardFilterBar({
             type="button"
             onClick={() => handleToggleTransactionType(type)}
             aria-label={`Remove ${TRANSACTION_TYPE_LABELS[type]} filter`}
-            className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-slate-200/80 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 transition-colors hover:bg-slate-100 dark:border-white/10 dark:bg-white/[0.06] dark:text-slate-200 dark:hover:bg-white/10"
+            className="inline-flex shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap rounded-full border border-slate-200/80 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 transition-colors hover:bg-slate-100 dark:border-white/10 dark:bg-white/[0.06] dark:text-slate-200 dark:hover:bg-white/10"
           >
             <span>{TRANSACTION_TYPE_LABELS[type]}</span>
             <X className="h-3 w-3 text-slate-400" />
@@ -180,7 +180,7 @@ export function DashboardFilterBar({
             type="button"
             onClick={() => handleToggleAccountType(type)}
             aria-label={`Remove ${ACCOUNT_TYPE_LABELS[type]} filter`}
-            className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-slate-200/80 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 transition-colors hover:bg-slate-100 dark:border-white/10 dark:bg-white/[0.06] dark:text-slate-200 dark:hover:bg-white/10"
+            className="inline-flex shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap rounded-full border border-slate-200/80 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 transition-colors hover:bg-slate-100 dark:border-white/10 dark:bg-white/[0.06] dark:text-slate-200 dark:hover:bg-white/10"
           >
             <span>{ACCOUNT_TYPE_LABELS[type]}</span>
             <X className="h-3 w-3 text-slate-400" />
@@ -196,7 +196,7 @@ export function DashboardFilterBar({
               type="button"
               onClick={() => handleToggleAccount(id)}
               aria-label={`Remove account filter ${account.name}`}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-slate-200/80 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 transition-colors hover:bg-slate-100 dark:border-white/10 dark:bg-white/[0.06] dark:text-slate-200 dark:hover:bg-white/10"
+              className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full border border-slate-200/80 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 transition-colors hover:bg-slate-100 dark:border-white/10 dark:bg-white/[0.06] dark:text-slate-200 dark:hover:bg-white/10"
             >
               <span
                 className="h-2 w-2 rounded-full"
@@ -220,7 +220,7 @@ export function DashboardFilterBar({
                   type="button"
                   onClick={() => handleToggleCategory(id)}
                   aria-label={`Remove category filter ${category.name}`}
-                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-slate-200/80 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 transition-colors hover:bg-slate-100 dark:border-white/10 dark:bg-white/[0.06] dark:text-slate-200 dark:hover:bg-white/10"
+                  className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full border border-slate-200/80 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 transition-colors hover:bg-slate-100 dark:border-white/10 dark:bg-white/[0.06] dark:text-slate-200 dark:hover:bg-white/10"
                 >
                   <span
                     className="h-2 w-2 rounded-full"
@@ -238,7 +238,7 @@ export function DashboardFilterBar({
               type="button"
               onClick={() => onChange({ ...filters, categoryIds: [] })}
               aria-label="Clear category filters"
-              className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-slate-200/80 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 transition-colors hover:bg-slate-100 dark:border-white/10 dark:bg-white/[0.06] dark:text-slate-200 dark:hover:bg-white/10"
+              className="inline-flex shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap rounded-full border border-slate-200/80 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 transition-colors hover:bg-slate-100 dark:border-white/10 dark:bg-white/[0.06] dark:text-slate-200 dark:hover:bg-white/10"
             >
               <span>
                 {filters.categoryMode === 'exclude' ? 'Excl.' : 'Incl.'}{' '}
@@ -251,7 +251,7 @@ export function DashboardFilterBar({
         <button
           type="button"
           onClick={onReset}
-          className="cursor-pointer rounded-full px-2.5 py-1 text-[11px] font-semibold text-slate-500 transition-colors hover:bg-slate-200/60 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-white/10 dark:hover:text-white"
+          className="shrink-0 cursor-pointer whitespace-nowrap rounded-full px-2.5 py-1 text-[11px] font-semibold text-slate-500 transition-colors hover:bg-slate-200/60 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-white/10 dark:hover:text-white"
         >
           Clear all
         </button>
@@ -260,9 +260,9 @@ export function DashboardFilterBar({
   }
 
   return (
-    <Card className="mb-4 space-y-3.5 p-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="relative min-w-[200px] flex-1">
+    <Card className="mb-4 space-y-3 p-3.5 sm:p-4">
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+        <div className="relative w-full sm:min-w-[200px] sm:flex-1">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
           <Input
             value={filters.search}
@@ -283,7 +283,7 @@ export function DashboardFilterBar({
           )}
         </div>
 
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center justify-between gap-2 sm:shrink-0 sm:justify-end">
           {defaultBillIds.length > 0 && (
             <button
               type="button"
@@ -311,64 +311,68 @@ export function DashboardFilterBar({
         </div>
       </div>
 
-      <div className="space-y-2.5 border-t border-slate-100 pt-3 dark:border-white/[0.08]">
-        <div className="flex flex-wrap items-center gap-1.5">
-          <span className="w-24 shrink-0 text-[11px] font-semibold uppercase tracking-wide text-slate-400 dark:text-slate-500">
+      <div className="space-y-3 border-t border-slate-100 pt-3 dark:border-white/[0.08] sm:space-y-2.5">
+        <div className="flex flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-2">
+          <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-400 dark:text-slate-500 sm:w-24 sm:shrink-0 sm:pt-0">
             Type
           </span>
-          {TRANSACTION_TYPE_ORDER.map((type) => {
-            const active = filters.transactionTypes.includes(type)
-            return (
-              <button
-                key={type}
-                type="button"
-                aria-pressed={active}
-                onClick={() => handleToggleTransactionType(type)}
-                className={cn(
-                  'cursor-pointer rounded-full border px-3 py-1 text-[11px] font-semibold transition-colors',
-                  active
-                    ? 'border-slate-900 bg-slate-950 text-white dark:border-white dark:bg-white dark:text-slate-950'
-                    : 'border-slate-200/80 bg-slate-100/70 text-slate-600 hover:bg-slate-200/70 dark:border-white/10 dark:bg-white/[0.06] dark:text-slate-300 dark:hover:bg-white/10',
-                )}
-              >
-                {TRANSACTION_TYPE_LABELS[type]}
-              </button>
-            )
-          })}
+          <div className="flex min-w-0 flex-1 flex-wrap gap-1.5">
+            {TRANSACTION_TYPE_ORDER.map((type) => {
+              const active = filters.transactionTypes.includes(type)
+              return (
+                <button
+                  key={type}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => handleToggleTransactionType(type)}
+                  className={cn(
+                    'cursor-pointer rounded-full border px-3 py-1 text-[11px] font-semibold transition-colors',
+                    active
+                      ? 'border-slate-900 bg-slate-950 text-white dark:border-white dark:bg-white dark:text-slate-950'
+                      : 'border-slate-200/80 bg-slate-100/70 text-slate-600 hover:bg-slate-200/70 dark:border-white/10 dark:bg-white/[0.06] dark:text-slate-300 dark:hover:bg-white/10',
+                  )}
+                >
+                  {TRANSACTION_TYPE_LABELS[type]}
+                </button>
+              )
+            })}
+          </div>
         </div>
 
         {accounts.length > 0 && (
           <>
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="w-24 shrink-0 text-[11px] font-semibold uppercase tracking-wide text-slate-400 dark:text-slate-500">
+            <div className="flex flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-2">
+              <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-400 dark:text-slate-500 sm:w-24 sm:shrink-0 sm:pt-0">
                 Account type
               </span>
-              {availableAccountTypes.map((type) => {
-                const active = filters.accountTypes.includes(type)
-                return (
-                  <button
-                    key={type}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => handleToggleAccountType(type)}
-                    className={cn(
-                      'cursor-pointer rounded-full border px-3 py-1 text-[11px] font-semibold transition-colors',
-                      active
-                        ? 'border-slate-900 bg-slate-950 text-white dark:border-white dark:bg-white dark:text-slate-950'
-                        : 'border-slate-200/80 bg-slate-100/70 text-slate-600 hover:bg-slate-200/70 dark:border-white/10 dark:bg-white/[0.06] dark:text-slate-300 dark:hover:bg-white/10',
-                    )}
-                  >
-                    {ACCOUNT_TYPE_LABELS[type]}
-                  </button>
-                )
-              })}
+              <div className="flex min-w-0 flex-1 flex-wrap gap-1.5">
+                {availableAccountTypes.map((type) => {
+                  const active = filters.accountTypes.includes(type)
+                  return (
+                    <button
+                      key={type}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => handleToggleAccountType(type)}
+                      className={cn(
+                        'cursor-pointer rounded-full border px-3 py-1 text-[11px] font-semibold transition-colors',
+                        active
+                          ? 'border-slate-900 bg-slate-950 text-white dark:border-white dark:bg-white dark:text-slate-950'
+                          : 'border-slate-200/80 bg-slate-100/70 text-slate-600 hover:bg-slate-200/70 dark:border-white/10 dark:bg-white/[0.06] dark:text-slate-300 dark:hover:bg-white/10',
+                      )}
+                    >
+                      {ACCOUNT_TYPE_LABELS[type]}
+                    </button>
+                  )
+                })}
+              </div>
             </div>
 
-            <div className="flex flex-wrap items-start gap-1.5">
-              <span className="w-24 shrink-0 pt-1 text-[11px] font-semibold uppercase tracking-wide text-slate-400 dark:text-slate-500">
+            <div className="flex flex-col gap-1.5 sm:flex-row sm:items-start sm:gap-2">
+              <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-400 dark:text-slate-500 sm:w-24 sm:shrink-0 sm:pt-1">
                 Accounts
               </span>
-              <div className="flex min-w-0 flex-1 flex-wrap gap-1.5">
+              <div className="flex max-h-28 min-w-0 flex-1 flex-wrap gap-1.5 overflow-y-auto sm:max-h-none sm:overflow-visible">
                 {visibleAccounts.map((account) => {
                   const active = filters.accountIds.includes(account.id)
                   return (
@@ -401,8 +405,8 @@ export function DashboardFilterBar({
         )}
 
         {categories.length > 0 && (
-          <div className="flex flex-wrap items-start gap-1.5">
-            <span className="w-24 shrink-0 pt-1 text-[11px] font-semibold uppercase tracking-wide text-slate-400 dark:text-slate-500">
+          <div className="flex flex-col gap-1.5 sm:flex-row sm:items-start sm:gap-2">
+            <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-400 dark:text-slate-500 sm:w-24 sm:shrink-0 sm:pt-1">
               Categories
             </span>
             <div className="min-w-0 flex-1 space-y-2">
@@ -436,7 +440,7 @@ export function DashboardFilterBar({
                 )}
               </div>
 
-              <div className="flex flex-wrap gap-1.5">
+              <div className="flex max-h-36 flex-wrap gap-1.5 overflow-y-auto sm:max-h-none sm:overflow-visible">
                 {visibleCategories.map((category) => {
                   const selected = categoryIdSet.has(category.id)
                   const isExcludeMode = filters.categoryMode === 'exclude'
