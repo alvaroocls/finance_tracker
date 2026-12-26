@@ -2,6 +2,7 @@ import { useMemo } from 'react'
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { requireUserId } from '../lib/auth'
 import { todayISO } from '../lib/dates'
+import { getDefaultAccountId } from '../lib/defaultAccount'
 import {
   demoGetIngestToken,
   demoGetPendingTransactions,
@@ -232,8 +233,8 @@ export function useRotateIngestToken() {
   })
 }
 
-export function pendingClassificationQueryKey(id: string) {
-  return ['pending_ai_classification', id] as const
+export function pendingClassificationQueryKey(id: string, defaultAccountId = '') {
+  return ['pending_ai_classification', id, defaultAccountId] as const
 }
 
 export function usePendingClassifications(
@@ -243,12 +244,19 @@ export function usePendingClassifications(
 ) {
   const capped = useMemo(() => items.slice(0, 10), [items])
   const canClassify = accounts.length > 0 || categories.length > 0
+  const defaultAccountId = getDefaultAccountId()
 
   const results = useQueries({
     queries: capped.map((item) => ({
-      queryKey: pendingClassificationQueryKey(item.id),
+      queryKey: pendingClassificationQueryKey(item.id, defaultAccountId),
       queryFn: ({ signal }: { signal: AbortSignal }) =>
-        classifyPendingTransaction({ pending: item, accounts, categories, signal }),
+        classifyPendingTransaction({
+          pending: item,
+          accounts,
+          categories,
+          defaultAccountId,
+          signal,
+        }),
       enabled: canClassify,
       staleTime: 10 * 60_000,
       retry: false,
@@ -279,10 +287,17 @@ export function usePendingClassification(
   categories: Category[],
 ) {
   const canClassify = Boolean(pending) && (accounts.length > 0 || categories.length > 0)
+  const defaultAccountId = getDefaultAccountId()
   return useQuery({
-    queryKey: pendingClassificationQueryKey(pending?.id ?? '__none__'),
+    queryKey: pendingClassificationQueryKey(pending?.id ?? '__none__', defaultAccountId),
     queryFn: ({ signal }) =>
-      classifyPendingTransaction({ pending: pending!, accounts, categories, signal }),
+      classifyPendingTransaction({
+        pending: pending!,
+        accounts,
+        categories,
+        defaultAccountId,
+        signal,
+      }),
     enabled: canClassify,
     staleTime: 10 * 60_000,
     retry: false,

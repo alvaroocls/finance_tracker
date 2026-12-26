@@ -51,20 +51,24 @@ export function useAccountBalances() {
 export function useSaveAccount() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: async (payload: AccountInput) => {
+    mutationFn: async (payload: AccountInput): Promise<string> => {
       if (isDemoMode()) {
-        demoSaveAccount(payload)
-        return
+        return demoSaveAccount(payload)
       }
       const { id, ...fields } = payload
       if (id) {
         const { error } = await supabase.from('accounts').update(fields).eq('id', id)
         if (error) throw error
-        return
+        return id
       }
       const userId = await requireUserId()
-      const { error } = await supabase.from('accounts').insert({ ...fields, user_id: userId })
+      const { data, error } = await supabase
+        .from('accounts')
+        .insert({ ...fields, user_id: userId })
+        .select('id')
+        .single()
       if (error) throw error
+      return data.id as string
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['accounts'] })

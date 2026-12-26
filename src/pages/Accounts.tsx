@@ -19,6 +19,11 @@ import {
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { toast } from 'sonner'
+import {
+  AccountCardBackground,
+  AccountCardMiddleMarks,
+  EmvChip,
+} from '../components/accounts/AccountCardArtwork'
 import { Button } from '../components/ui/Button'
 import { Card } from '../components/ui/Card'
 import { ConfirmDialog } from '../components/ui/ConfirmDialog'
@@ -31,6 +36,12 @@ import {
   useDeleteAccount,
   useToggleArchiveAccount,
 } from '../hooks/useAccounts'
+import {
+  deleteAccountCardStyle,
+  getAccountCardStyle,
+  getCardSurfaceStyle,
+  useAccountCardStyleVersion,
+} from '../lib/accountCardStyle'
 import { cn } from '../lib/cn'
 import { formatIDR } from '../lib/money'
 import { ACCOUNT_TYPE_LABELS, type Account, type AccountType } from '../lib/types'
@@ -52,22 +63,8 @@ const ACCOUNT_ICONS: Record<AccountType, LucideIcon> = {
   credit_card: CreditCard,
 }
 
-function EmvChip() {
-  return (
-    <div
-      aria-hidden="true"
-      className="h-7 w-9 rounded-md border border-white/30 bg-gradient-to-br from-amber-100/90 via-slate-200/85 to-slate-400/80 shadow-inner"
-    >
-      <div className="grid h-full w-full grid-cols-3 gap-px p-1 opacity-45">
-        <div className="rounded-[1px] border border-slate-700/60" />
-        <div className="rounded-[1px] border border-slate-700/60" />
-        <div className="rounded-[1px] border border-slate-700/60" />
-      </div>
-    </div>
-  )
-}
-
 export function Accounts() {
+  useAccountCardStyleVersion()
   const { data: accounts = [], isLoading } = useAccounts()
   const { data: balances = [] } = useAccountBalances()
   const toggleArchive = useToggleArchiveAccount()
@@ -121,8 +118,10 @@ export function Accounts() {
 
   const confirmDelete = () => {
     if (!deleting) return
-    deleteAccount.mutate(deleting.id, {
+    const deletingId = deleting.id
+    deleteAccount.mutate(deletingId, {
       onSuccess: () => {
+        deleteAccountCardStyle(deletingId)
         toast.success('Account deleted')
         setDeleting(null)
       },
@@ -138,9 +137,20 @@ export function Accounts() {
     const balance = balanceMap.get(account.id) ?? Number(account.opening_balance)
     const Icon = ACCOUNT_ICONS[account.type]
     const baseColor = account.color || '#2563eb'
+    const cardStyle = getAccountCardStyle(account.id, account.name)
     const isSelected = activeCardId === account.id
     const isLast = index === totalCount - 1
-    const showEmv = account.type === 'bank' || account.type === 'credit_card'
+    const showEmv =
+      account.type === 'bank' ||
+      account.type === 'credit_card' ||
+      cardStyle.preset === 'bca-xpresi' ||
+      cardStyle.preset === 'jago-pro'
+    const chipTone =
+      cardStyle.preset === 'bca-xpresi' ||
+      cardStyle.preset === 'jago-pro' ||
+      cardStyle.preset === 'obsidian'
+        ? 'silver'
+        : 'gold'
 
     return (
       <div
@@ -151,7 +161,7 @@ export function Accounts() {
             : undefined
         }
         style={{
-          background: `linear-gradient(135deg, ${baseColor} 0%, color-mix(in srgb, ${baseColor} 62%, #090d16) 100%)`,
+          ...getCardSurfaceStyle(cardStyle, baseColor),
           zIndex: inStack ? index + 1 : undefined,
         }}
         className={cn(
@@ -161,21 +171,7 @@ export function Accounts() {
           inStack && isSelected && !isLast && 'mb-28 -translate-y-1',
         )}
       >
-        <svg
-          aria-hidden="true"
-          viewBox="0 0 360 200"
-          className="pointer-events-none absolute inset-0 h-full w-full opacity-20"
-          preserveAspectRatio="none"
-        >
-          <path
-            d="M-30 155 C 70 40, 210 210, 390 45"
-            fill="none"
-            stroke="white"
-            strokeWidth="44"
-            strokeLinecap="round"
-          />
-          <circle cx="315" cy="165" r="78" fill="white" fillOpacity="0.14" />
-        </svg>
+        <AccountCardBackground style={cardStyle} />
 
         <div className="relative flex items-start justify-between gap-3">
           <div className="flex min-w-0 items-center gap-2.5">
@@ -197,8 +193,9 @@ export function Accounts() {
           </span>
         </div>
 
-        <div className="relative my-3 flex items-center justify-between">
-          {showEmv ? <EmvChip /> : <span />}
+        <div className="relative my-3 flex items-center justify-between gap-2">
+          {showEmv ? <EmvChip tone={chipTone} /> : <span />}
+          <AccountCardMiddleMarks preset={cardStyle.preset} />
         </div>
 
         <div className="relative flex items-end justify-between gap-2">

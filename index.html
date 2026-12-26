@@ -37,10 +37,6 @@
           var mc = document.querySelector('meta[name="theme-color"]');
           if (mc) mc.setAttribute('content', '#0b0d12');
         }
-        var ct = localStorage.getItem('fin-color-theme');
-        if (ct === 'emerald' || ct === 'violet' || ct === 'rose' || ct === 'amber' || ct === 'graphite') {
-          document.documentElement.dataset.colorTheme = ct;
-        }
       } catch (e) {}
     </script>
     <title>Duitku</title>

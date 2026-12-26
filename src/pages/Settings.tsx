@@ -26,7 +26,7 @@ import { Label } from '../components/ui/Label'
 import { PageHeader } from '../components/ui/PageHeader'
 import { Select } from '../components/ui/Select'
 import { useAuth } from '../context/AuthContext'
-import { COLOR_THEMES, useTheme } from '../context/ThemeContext'
+import { useTheme } from '../context/ThemeContext'
 import { useAccounts } from '../hooks/useAccounts'
 import { useCategories, useDeleteCategory } from '../hooks/useCategories'
 import { useCustomPeriods, useDeleteCustomPeriod } from '../hooks/useCustomPeriods'
@@ -134,7 +134,7 @@ const PAYDAY_DAYS = Array.from({ length: 28 }, (_, index) => index + 1)
 
 export function Settings() {
   const { user, signOut } = useAuth()
-  const { theme, toggleTheme, colorTheme, setColorTheme } = useTheme()
+  const { theme, toggleTheme } = useTheme()
   const { data: profile } = useProfile()
   const updateProfile = useUpdateProfile()
   const { data: accounts = [] } = useAccounts()
@@ -426,41 +426,6 @@ export function Settings() {
                   <Moon className="h-4 w-4" /> Dark
                   {theme === 'dark' && <Check className="ml-auto h-4 w-4" />}
                 </button>
-              </div>
-            </div>
-
-            <div className="space-y-2 border-t border-slate-100 pt-4 dark:border-white/10">
-              <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">
-                Color theme
-              </p>
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-                {COLOR_THEMES.map((option) => {
-                  const active = colorTheme === option.id
-                  return (
-                    <button
-                      key={option.id}
-                      type="button"
-                      aria-pressed={active}
-                      onClick={() => setColorTheme(option.id)}
-                      className={cn(
-                        'flex cursor-pointer items-center gap-2.5 rounded-2xl border p-2.5 text-left text-sm font-medium transition-all',
-                        active
-                          ? 'border-slate-950 bg-slate-950/[0.05] text-slate-950 ring-1 ring-slate-950/15 dark:border-white dark:bg-white/10 dark:text-white'
-                          : 'border-slate-200/80 text-slate-600 hover:bg-slate-50 dark:border-white/10 dark:text-slate-300 dark:hover:bg-white/5',
-                      )}
-                    >
-                      <span
-                        aria-hidden="true"
-                        className="h-4 w-4 shrink-0 rounded-full ring-1 ring-inset ring-black/10 dark:ring-white/20"
-                        style={{
-                          background: `linear-gradient(135deg, ${option.from}, ${option.to})`,
-                        }}
-                      />
-                      <span className="min-w-0 flex-1 truncate">{option.label}</span>
-                      {active && <Check className="h-3.5 w-3.5 shrink-0" />}
-                    </button>
-                  )
-                })}
               </div>
             </div>
 

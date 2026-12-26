@@ -509,7 +509,9 @@ function buildPayloadFromMessage_(msg) {
     p_date: (ai && ai.date) || fallbackDate,
     p_merchant: (ai && ai.merchant) || extractMerchant_(sender, subject, body),
     p_note: (ai && ai.note) || (subject ? subject.slice(0, 140) : null),
-    p_account_hint: (ai && ai.account_hint) || detectAccountHint_(sender, combined),
+    p_account_hint: sanitizeAccountHint_(
+      (ai && ai.account_hint) || detectAccountHint_(sender, combined)
+    ),
     p_raw_sender: sender.slice(0, 160),
     p_raw_subject: subject.slice(0, 200),
     p_raw_snippet: collapseText_(body).slice(0, 240),
@@ -525,7 +527,7 @@ function classifyWithGemini_(sender, subject, body, fallbackDate) {
 
     const prompt = [
       'Extract a personal finance transaction from this Indonesian bank/e-wallet email.',
-      'Return ONLY valid JSON with keys: is_transaction (boolean), type ("expense"|"income"|"transfer"), amount (positive integer IDR or null), date (YYYY-MM-DD or null), merchant (string or null), note (short string <= 80 chars or null), account_hint (best matching account name or null).',
+      'Return ONLY valid JSON with keys: is_transaction (boolean), type ("expense"|"income"|"transfer"), amount (positive integer IDR or null), date (YYYY-MM-DD or null), merchant (string or null), note (short string <= 80 chars or null), account_hint (exact name from User accounts ONLY if explicitly the source account, otherwise null).',
       'User accounts: ' + JSON.stringify(ACCOUNT_NAMES),
       'Default date: ' + fallbackDate,
       'From: ' + sender.slice(0, 160),
@@ -644,8 +646,32 @@ function detectType_(text) {
   return 'expense';
 }
 
+function escapeRegex_(value) {
+  return String(value || '').replace(/[.*+?^$(){}|[\\]\\\\]/g, '\\\\$&');
+}
+
+function sanitizeAccountHint_(hint) {
+  const value = String(hint || '').trim();
+  if (!value) return null;
+  if (!ACCOUNT_NAMES || ACCOUNT_NAMES.length === 0) return value;
+  const lower = value.toLowerCase();
+  const hintPattern = new RegExp('(^|[^a-z0-9])' + escapeRegex_(lower) + '($|[^a-z0-9])', 'i');
+  for (let i = 0; i < ACCOUNT_NAMES.length; i++) {
+    const name = String(ACCOUNT_NAMES[i] || '').trim().toLowerCase();
+    if (!name) continue;
+    if (name === lower) return value;
+    if (lower.length >= 3 && hintPattern.test(name)) return value;
+    if (name.length >= 3) {
+      const namePattern = new RegExp('(^|[^a-z0-9])' + escapeRegex_(name) + '($|[^a-z0-9])', 'i');
+      if (namePattern.test(lower)) return value;
+    }
+  }
+  return null;
+}
+
 function detectAccountHint_(sender, text) {
-  const haystack = (String(sender || '') + ' ' + String(text || '')).toLowerCase();
+  const senderLower = String(sender || '').toLowerCase();
+  const textLower = String(text || '').toLowerCase();
   const rules = [
     [/\\b(bca|klikbca|mybca|tahapan)\\b/, 'BCA'],
     [/\\b(mandiri|livin)\\b/, 'Mandiri'],
@@ -660,7 +686,10 @@ function detectAccountHint_(sender, text) {
     [/\\bshopeepay\\b/, 'ShopeePay'],
   ];
   for (let i = 0; i < rules.length; i++) {
-    if (rules[i][0].test(haystack)) return rules[i][1];
+    if (rules[i][0].test(senderLower)) return sanitizeAccountHint_(rules[i][1]);
+  }
+  for (let i = 0; i < rules.length; i++) {
+    if (rules[i][0].test(textLower)) return sanitizeAccountHint_(rules[i][1]);
   }
   return null;
 }

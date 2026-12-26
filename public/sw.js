@@ -1,4 +1,4 @@
-const CACHE_NAME = 'finance-tracker-v2'
+const CACHE_NAME = 'finance-tracker-v3'
 const FONT_CACHE_NAME = 'finance-tracker-fonts-v1'
 const PRECACHE_URLS = [
   '/',

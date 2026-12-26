@@ -24,7 +24,7 @@ import { getCategoryIcon } from '../../lib/categoryIcons'
 import { cn } from '../../lib/cn'
 import { formatDate, todayISO } from '../../lib/dates'
 import { getDefaultAccountId } from '../../lib/defaultAccount'
-import { matchPendingAccount, matchPendingCategory } from '../../lib/geminiClassify'
+import { matchPendingCategory, resolvePendingAccount } from '../../lib/geminiClassify'
 import { formatIDR } from '../../lib/money'
 import type { PendingTransaction } from '../../lib/types'
 
@@ -66,13 +66,7 @@ export function PendingReviewSection({
   const hiddenCount = items.length - visibleItems.length
   const aiMap = usePendingClassifications(visibleItems, activeAccounts, categories)
 
-  const defaultAccount = useMemo(() => {
-    const savedDefaultId = getDefaultAccountId()
-    return (
-      (savedDefaultId ? activeAccounts.find((acc) => acc.id === savedDefaultId) : undefined) ??
-      activeAccounts[0]
-    )
-  }, [activeAccounts])
+  const defaultAccountId = getDefaultAccountId()
 
   const resolvedEntries = useMemo(
     () =>
@@ -85,16 +79,12 @@ export function PendingReviewSection({
           item.amount !== null && Number(item.amount) > 0
             ? Number(item.amount)
             : (ai?.amount ?? null)
-        const matchedAccount =
-          (ai?.account_id
-            ? activeAccounts.find((acc) => acc.id === ai.account_id)
-            : undefined) ??
-          (item.account_hint
-            ? activeAccounts.find(
-                (acc) => acc.id === matchPendingAccount(item.account_hint, activeAccounts),
-              )
-            : undefined)
-        const resolvedAccount = matchedAccount ?? defaultAccount
+        const { matchedAccount, resolvedAccount } = resolvePendingAccount({
+          pending: item,
+          ai,
+          accounts: activeAccounts,
+          defaultAccountId,
+        })
         const matchedCategory =
           displayType === 'transfer'
             ? undefined
@@ -130,7 +120,7 @@ export function PendingReviewSection({
           resolvedNote,
         }
       }),
-    [visibleItems, aiMap, activeAccounts, defaultAccount, categories],
+    [visibleItems, aiMap, activeAccounts, defaultAccountId, categories],
   )
 
   const visibleIdSet = useMemo(
@@ -308,7 +298,7 @@ export function PendingReviewSection({
               aiLoading,
               displayType,
               displayAmount,
-              matchedAccount,
+              resolvedAccount,
               matchedCategory,
             } = entry
             const hasAmount = displayAmount !== null && displayAmount > 0
@@ -317,8 +307,8 @@ export function PendingReviewSection({
             const isDismissing = dismissingId === item.id || isBulkBusy
             const isSelected = activeSelectedSet.has(item.id)
 
-            const accountLabel = matchedAccount?.name ?? item.account_hint ?? sourceLabel
-            const accountColor = matchedAccount?.color || '#6366f1'
+            const accountLabel = resolvedAccount?.name ?? sourceLabel
+            const accountColor = resolvedAccount?.color || '#6366f1'
             const isIncome = displayType === 'income'
             const isTransfer = displayType === 'transfer'
             const useCategoryStyle = !isTransfer && Boolean(matchedCategory)
@@ -385,8 +375,11 @@ export function PendingReviewSection({
                   </div>
 
                   <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <p className="truncate text-[14px] font-semibold leading-snug text-slate-950 dark:text-slate-100">
+                    <div className="flex min-w-0 flex-wrap items-center gap-2">
+                      <p
+                        title={title}
+                        className="min-w-0 max-w-full truncate text-[14px] font-semibold leading-snug text-slate-950 dark:text-slate-100"
+                      >
                         {title}
                       </p>
                       {hasAmount ? (
@@ -401,7 +394,7 @@ export function PendingReviewSection({
                     </div>
 
                     <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-slate-500 dark:text-slate-400">
-                      <span className="inline-flex min-w-0 items-center gap-1.5">
+                      <span className="inline-flex min-w-0 max-w-full items-center gap-1.5">
                         <span
                           className="h-1.5 w-1.5 shrink-0 rounded-full"
                           style={{ backgroundColor: accountColor }}
@@ -409,7 +402,7 @@ export function PendingReviewSection({
                         <span className="truncate">{accountLabel}</span>
                       </span>
                       {!isTransfer && (
-                        <span className="truncate text-slate-400 dark:text-slate-500">
+                        <span className="min-w-0 max-w-full truncate text-slate-400 dark:text-slate-500">
                           ·{' '}
                           {aiLoading && !matchedCategory
                             ? 'Classifying…'
@@ -417,7 +410,7 @@ export function PendingReviewSection({
                         </span>
                       )}
                       {isTransfer && (
-                        <span className="truncate text-slate-400 dark:text-slate-500">
+                        <span className="min-w-0 max-w-full truncate text-slate-400 dark:text-slate-500">
                           · Transfer
                         </span>
                       )}
@@ -427,7 +420,10 @@ export function PendingReviewSection({
                     </div>
 
                     {(item.raw_snippet || item.raw_subject) && (
-                      <p className="mt-0.5 line-clamp-1 text-xs text-slate-400 dark:text-slate-500">
+                      <p
+                        title={item.raw_snippet || item.raw_subject || undefined}
+                        className="mt-0.5 truncate text-xs text-slate-400 dark:text-slate-500"
+                      >
                         {item.raw_snippet || item.raw_subject}
                       </p>
                     )}

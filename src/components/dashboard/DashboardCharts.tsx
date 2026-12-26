@@ -1,4 +1,4 @@
-import { memo, useMemo, useState } from 'react'
+import { memo, useId, useMemo, useState } from 'react'
 import { format } from 'date-fns'
 import { BarChart3, CalendarDays, ChevronRight } from 'lucide-react'
 import {
@@ -9,9 +9,12 @@ import {
   Pie,
   PieChart,
   ResponsiveContainer,
+  Sector,
   Tooltip,
   XAxis,
   YAxis,
+  type PieLabelRenderProps,
+  type PieSectorShapeProps,
   type TooltipPayload,
 } from 'recharts'
 import { Card, CardContent, CardTitle } from '../ui/Card'
@@ -78,12 +81,65 @@ function DailySpendingTooltip({
   )
 }
 
+function mixHex(hex: string, targetHex: string, ratio: number): string {
+  const clean = /^#([0-9a-f]{6})$/i
+  const a = hex.trim().match(clean)
+  const b = targetHex.trim().match(clean)
+  if (!a || !b) return hex
+  const t = Math.min(1, Math.max(0, ratio))
+  const parse = (s: string) => [
+    Number.parseInt(s.slice(0, 2), 16),
+    Number.parseInt(s.slice(2, 4), 16),
+    Number.parseInt(s.slice(4, 6), 16),
+  ]
+  const [r1, g1, b1] = parse(a[1])
+  const [r2, g2, b2] = parse(b[1])
+  const toHex = (n: number) => Math.round(n).toString(16).padStart(2, '0')
+  return `#${toHex(r1 + (r2 - r1) * t)}${toHex(g1 + (g2 - g1) * t)}${toHex(b1 + (b2 - b1) * t)}`
+}
+
+function SpendingPieTooltip({
+  active,
+  payload,
+  total,
+  money,
+}: {
+  active?: boolean
+  payload?: TooltipPayload
+  total: number
+  money: MoneyFormatter
+}) {
+  if (!active || !payload || payload.length === 0) return null
+  const slice = payload[0]?.payload as DailyCategorySlice | undefined
+  if (!slice) return null
+  const pct = total > 0 ? Math.round((slice.amount / total) * 100) : 0
+
+  return (
+    <div className="min-w-[10.5rem] rounded-2xl border border-slate-200/80 bg-white/95 px-3 py-2.5 text-xs shadow-xl backdrop-blur-sm dark:border-white/10 dark:bg-[#141720]/95">
+      <div className="flex items-center gap-2">
+        <span
+          className="h-2.5 w-2.5 shrink-0 rounded-full"
+          style={{ backgroundColor: slice.color }}
+        />
+        <span className="min-w-0 flex-1 truncate font-semibold text-slate-950 dark:text-slate-100">
+          {slice.name}
+        </span>
+        <span className="num shrink-0 rounded-full bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold text-slate-600 dark:bg-white/10 dark:text-slate-300">
+          {pct}%
+        </span>
+      </div>
+      <p className="num mt-1.5 font-display text-sm font-bold text-slate-950 dark:text-white">
+        {money(slice.amount)}
+      </p>
+    </div>
+  )
+}
+
 interface SpendingDonutCardProps {
   spendingSlices: DailyCategorySlice[]
   expense: number
   isDark: boolean
   money: MoneyFormatter
-  compactMoney: MoneyFormatter
   onSelectCategory?: (slice: DailyCategorySlice) => void
 }
 
@@ -92,103 +148,263 @@ export const SpendingDonutCard = memo(function SpendingDonutCard({
   expense,
   isDark,
   money,
-  compactMoney,
   onSelectCategory,
 }: SpendingDonutCardProps) {
-  const topSlice = spendingSlices[0] ?? null
-  const TopIcon = topSlice ? getCategoryIcon(topSlice.name, 'expense') : null
-
-  const tooltipStyle = useMemo(
-    () => ({
-      borderRadius: 16,
-      border: `1px solid ${isDark ? 'rgba(255,255,255,0.1)' : 'rgba(148,163,184,0.2)'}`,
-      background: isDark ? 'rgba(20,23,32,0.96)' : 'rgba(255,255,255,0.98)',
-      boxShadow: '0 16px 40px -16px rgba(15,23,42,0.3)',
-      fontSize: 12,
-      color: isDark ? '#e2e8f0' : '#0f172a',
-    }),
-    [isDark],
+  const [activeIndex, setActiveIndex] = useState<number | null>(null)
+  const rawId = useId()
+  const gradientPrefix = useMemo(
+    () => `pie-grad-${rawId.replace(/[^a-zA-Z0-9_-]/g, '')}`,
+    [rawId],
   )
+
+  const safeActiveIndex =
+    activeIndex !== null && activeIndex < spendingSlices.length ? activeIndex : null
+  const activeSlice = safeActiveIndex !== null ? spendingSlices[safeActiveIndex] : null
+  const activePercent =
+    activeSlice && expense > 0 ? Math.round((activeSlice.amount / expense) * 100) : 0
+
+  const topSlice = spendingSlices[0] ?? null
+  const topPercent =
+    topSlice && expense > 0 ? Math.round((topSlice.amount / expense) * 100) : 0
+  const TopIcon = topSlice ? getCategoryIcon(topSlice.name, 'expense') : null
+  const sliceStroke = isDark ? '#151824' : '#fafbff'
+  const isMultiSlice = spendingSlices.length > 1
+
+  const renderSector = (props: PieSectorShapeProps) => {
+    const isHighlighted = safeActiveIndex === props.index
+    const isDimmed = safeActiveIndex !== null && !isHighlighted
+    const baseOuter = Number(props.outerRadius ?? 100)
+
+    return (
+      <Sector
+        cx={props.cx}
+        cy={props.cy}
+        innerRadius={0}
+        outerRadius={isHighlighted ? baseOuter + 6 : baseOuter}
+        startAngle={props.startAngle}
+        endAngle={props.endAngle}
+        cornerRadius={isMultiSlice ? 14 : 0}
+        fill={`url(#${gradientPrefix}-${props.index})`}
+        fillOpacity={isDimmed ? 0.38 : 1}
+        stroke={sliceStroke}
+        strokeWidth={isMultiSlice ? 2.5 : 0}
+        strokeLinejoin="round"
+        style={{
+          cursor: onSelectCategory ? 'pointer' : undefined,
+          transition: 'all 180ms ease-out',
+        }}
+      />
+    )
+  }
+
+  const renderPercentLabel = (props: PieLabelRenderProps) => {
+    const percent = Number(props.percent ?? 0)
+    if (percent < 0.1) return null
+    const cx = Number(props.cx ?? 0)
+    const cy = Number(props.cy ?? 0)
+    const outerRadius = Number(props.outerRadius ?? 100)
+    const midAngle = Number(props.midAngle ?? 0)
+    const rad = Math.PI / 180
+    const radius = outerRadius * 0.6
+    const x = cx + radius * Math.cos(-midAngle * rad)
+    const y = cy + radius * Math.sin(-midAngle * rad)
+    const isDimmed = safeActiveIndex !== null && safeActiveIndex !== props.index
+
+    return (
+      <text
+        x={x}
+        y={y}
+        fill="#ffffff"
+        textAnchor="middle"
+        dominantBaseline="central"
+        className="pointer-events-none select-none text-xs font-bold"
+        style={{
+          opacity: isDimmed ? 0.35 : 1,
+          filter: 'drop-shadow(0 1px 2px rgba(15,23,42,0.45))',
+          transition: 'opacity 180ms ease-out',
+        }}
+      >
+        {`${Math.round(percent * 100)}%`}
+      </text>
+    )
+  }
 
   return (
     <div className="flex h-full flex-col gap-3">
-      <Card className="flex flex-1 flex-col justify-between p-5">
+      <Card
+        className="flex flex-1 flex-col border-indigo-200/50 bg-gradient-to-br from-[#f5f7ff] via-[#fafbff] to-[#f1f4fc] p-5 dark:border-indigo-400/[0.13] dark:from-[#171b2b] dark:via-[#151824] dark:to-[#131622]"
+        onMouseLeave={() => setActiveIndex(null)}
+      >
+        <div className="mb-2 flex items-center justify-between gap-2">
+          <p className="text-[13px] font-medium text-slate-500 dark:text-slate-400">Spending</p>
+          {spendingSlices.length > 0 && (
+            <span className="text-xs font-medium text-slate-400 dark:text-slate-500">
+              {spendingSlices.length}{' '}
+              {spendingSlices.length === 1 ? 'category' : 'categories'}
+            </span>
+          )}
+        </div>
+
         {spendingSlices.length === 0 ? (
-          <div className="flex min-h-[240px] flex-col items-center justify-center text-center">
-            <div className="flex h-36 w-36 items-center justify-center rounded-full border-[14px] border-slate-100 dark:border-white/[0.06]">
-              <div>
-                <p className="text-xs font-medium text-slate-400">Total</p>
-                <p className="num mt-0.5 font-display text-xl font-bold text-slate-950 dark:text-white">
-                  {compactMoney(0)}
-                </p>
-              </div>
+          <div className="flex min-h-[260px] flex-1 flex-col items-center justify-center text-center">
+            <div className="h-44 w-44 rounded-full bg-gradient-to-br from-slate-100 to-slate-200/70 shadow-inner dark:from-white/[0.08] dark:to-white/[0.03] lg:h-52 lg:w-52" />
+            <div className="mt-4">
+              <p className="text-xs font-medium text-slate-400 dark:text-slate-500">
+                Total spent
+              </p>
+              <p className="num mt-0.5 font-display text-2xl font-extrabold leading-tight tracking-tight text-slate-950 dark:text-white">
+                {money(0)}
+              </p>
             </div>
-            <p className="mt-4 text-xs text-slate-400">No expenses this period.</p>
+            <p className="mt-2 text-xs text-slate-400">No expenses this period.</p>
           </div>
         ) : (
-          <>
-            <div className="relative mx-auto h-52 w-full max-w-[240px]">
-              <ResponsiveContainer width="100%" height="100%">
-                <PieChart>
-                  <Pie
-                    data={spendingSlices}
-                    dataKey="amount"
-                    nameKey="name"
-                    innerRadius={64}
-                    outerRadius={92}
-                    paddingAngle={6}
-                    cornerRadius={10}
-                    stroke="none"
-                    isAnimationActive={false}
-                    className={onSelectCategory ? 'cursor-pointer' : undefined}
-                    onClick={(_, index) => {
-                      const slice = spendingSlices[index]
-                      if (slice) onSelectCategory?.(slice)
-                    }}
-                  >
-                    {spendingSlices.map((slice) => (
-                      <Cell
-                        key={slice.id}
-                        fill={slice.color}
-                        cursor={onSelectCategory ? 'pointer' : undefined}
+          <div className="flex flex-1 flex-col items-center justify-center gap-5 py-2">
+            <div className="flex w-full flex-col items-center">
+              <div
+                className="mx-auto h-60 w-full max-w-[260px] drop-shadow-[0_10px_22px_rgba(15,23,42,0.10)] dark:drop-shadow-[0_12px_26px_rgba(0,0,0,0.42)] lg:h-72 lg:max-w-[320px]"
+                onMouseLeave={() => setActiveIndex(null)}
+              >
+                <ResponsiveContainer width="100%" height="100%">
+                  <PieChart>
+                    <defs>
+                      {spendingSlices.map((slice, index) => (
+                        <linearGradient
+                          key={slice.id}
+                          id={`${gradientPrefix}-${index}`}
+                          x1="0"
+                          y1="0"
+                          x2="1"
+                          y2="1"
+                        >
+                          <stop offset="0%" stopColor={mixHex(slice.color, '#ffffff', 0.28)} />
+                          <stop offset="60%" stopColor={slice.color} />
+                          <stop offset="100%" stopColor={mixHex(slice.color, '#0f172a', 0.08)} />
+                        </linearGradient>
+                      ))}
+                    </defs>
+                    <Pie
+                      data={spendingSlices}
+                      dataKey="amount"
+                      nameKey="name"
+                      cx="50%"
+                      cy="50%"
+                      innerRadius={0}
+                      outerRadius="86%"
+                      paddingAngle={isMultiSlice ? 2 : 0}
+                      cornerRadius={isMultiSlice ? 14 : 0}
+                      startAngle={90}
+                      endAngle={-270}
+                      stroke={sliceStroke}
+                      strokeWidth={isMultiSlice ? 2.5 : 0}
+                      shape={renderSector}
+                      labelLine={false}
+                      label={renderPercentLabel}
+                      isAnimationActive={false}
+                      onMouseEnter={(_, index) => setActiveIndex(index)}
+                      onMouseLeave={() => setActiveIndex(null)}
+                      className={onSelectCategory ? 'cursor-pointer' : undefined}
+                      onClick={(_, index) => {
+                        const slice = spendingSlices[index]
+                        if (slice) onSelectCategory?.(slice)
+                      }}
+                    >
+                      {spendingSlices.map((slice, index) => (
+                        <Cell
+                          key={slice.id}
+                          fill={`url(#${gradientPrefix}-${index})`}
+                          cursor={onSelectCategory ? 'pointer' : undefined}
+                        />
+                      ))}
+                    </Pie>
+                    <Tooltip
+                      content={(props) => (
+                        <SpendingPieTooltip
+                          active={props.active}
+                          payload={props.payload}
+                          total={expense}
+                          money={money}
+                        />
+                      )}
+                    />
+                  </PieChart>
+                </ResponsiveContainer>
+              </div>
+
+              <div className="mt-2 flex min-h-[52px] max-w-full flex-col items-center justify-center text-center">
+                {activeSlice ? (
+                  <>
+                    <span className="inline-flex max-w-full items-center gap-1.5 text-xs font-medium text-slate-500 dark:text-slate-400">
+                      <span
+                        className="h-2 w-2 shrink-0 rounded-full"
+                        style={{ backgroundColor: activeSlice.color }}
                       />
-                    ))}
-                  </Pie>
-                  <Tooltip
-                    formatter={(value) => money(Number(value))}
-                    contentStyle={tooltipStyle}
-                  />
-                </PieChart>
-              </ResponsiveContainer>
-              <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
-                <span className="text-xs font-medium text-slate-400 dark:text-slate-500">
-                  Total
-                </span>
-                <span className="num mt-0.5 font-display text-[26px] font-extrabold leading-none tracking-tight text-slate-950 dark:text-white">
-                  {compactMoney(expense)}
-                </span>
+                      <span className="truncate">{activeSlice.name}</span>
+                      <span className="num shrink-0 font-semibold text-slate-400 dark:text-slate-500">
+                        · {activePercent}%
+                      </span>
+                    </span>
+                    <span
+                      title={money(activeSlice.amount)}
+                      className="num mt-0.5 max-w-full truncate font-display text-2xl font-extrabold leading-tight tracking-tight text-slate-950 dark:text-white"
+                    >
+                      {money(activeSlice.amount)}
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <span className="text-xs font-medium text-slate-400 dark:text-slate-500">
+                      Total spent
+                    </span>
+                    <span
+                      title={money(expense)}
+                      className="num mt-0.5 max-w-full truncate font-display text-2xl font-extrabold leading-tight tracking-tight text-slate-950 dark:text-white"
+                    >
+                      {money(expense)}
+                    </span>
+                  </>
+                )}
               </div>
             </div>
 
-            <div className="mt-3 flex flex-wrap items-center justify-center gap-1.5">
-              {spendingSlices.slice(0, 8).map((slice) => (
-                <button
-                  key={slice.id}
-                  type="button"
-                  onClick={() => onSelectCategory?.(slice)}
-                  style={{
-                    backgroundColor: isDark ? `${slice.color}24` : `${slice.color}22`,
-                    color: isDark
-                      ? slice.color
-                      : `color-mix(in srgb, ${slice.color} 78%, #0f172a)`,
-                  }}
-                  className="cursor-pointer rounded-full px-3 py-1 text-xs font-semibold transition-transform hover:scale-[1.03] active:scale-95"
-                >
-                  {slice.name}
-                </button>
-              ))}
+            <div className="flex flex-wrap items-center justify-center gap-1.5">
+              {spendingSlices.slice(0, 8).map((slice, index) => {
+                const pct = expense > 0 ? Math.round((slice.amount / expense) * 100) : 0
+                const isActive = safeActiveIndex === index
+                return (
+                  <button
+                    key={slice.id}
+                    type="button"
+                    onClick={() => onSelectCategory?.(slice)}
+                    onMouseEnter={() => setActiveIndex(index)}
+                    onMouseLeave={() => setActiveIndex(null)}
+                    onFocus={() => setActiveIndex(index)}
+                    onBlur={() => setActiveIndex(null)}
+                    style={{
+                      backgroundColor: isDark
+                        ? `${slice.color}${isActive ? '38' : '22'}`
+                        : `${slice.color}${isActive ? '32' : '1d'}`,
+                      color: isDark
+                        ? slice.color
+                        : `color-mix(in srgb, ${slice.color} 78%, #0f172a)`,
+                      boxShadow: isActive ? `0 0 0 1.5px ${slice.color}80` : undefined,
+                    }}
+                    className={cn(
+                      'inline-flex cursor-pointer items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold transition-all duration-150 active:scale-95',
+                      isActive ? 'scale-[1.04]' : 'hover:scale-[1.03]',
+                    )}
+                  >
+                    <span
+                      className="h-2 w-2 shrink-0 rounded-full"
+                      style={{ backgroundColor: slice.color }}
+                    />
+                    <span>{slice.name}</span>
+                    <span className="num text-[11px] font-medium opacity-70">{pct}%</span>
+                  </button>
+                )
+              })}
             </div>
-          </>
+          </div>
         )}
       </Card>
 
@@ -196,17 +412,22 @@ export const SpendingDonutCard = memo(function SpendingDonutCard({
         <button
           type="button"
           onClick={() => onSelectCategory?.(topSlice)}
-          className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-[20px] border border-slate-900/[0.04] bg-white px-4 py-3 text-left shadow-soft transition-colors hover:bg-slate-50/90 dark:border-white/[0.07] dark:bg-[#141720] dark:hover:bg-white/[0.04]"
+          className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-[20px] border border-violet-200/55 bg-gradient-to-r from-[#f3f0ff] via-[#f9f7ff] to-[#fdfcff] px-4 py-3 text-left shadow-soft transition-colors hover:from-[#ece7ff] hover:to-[#f6f3ff] dark:border-violet-400/[0.14] dark:from-[#1b182a] dark:via-[#171625] dark:to-[#151722] dark:hover:from-[#211d34] dark:hover:to-[#1a1c2a]"
         >
           <span className="flex min-w-0 items-center gap-2.5">
             <span
-              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full"
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full"
               style={{ backgroundColor: `${topSlice.color}1e`, color: topSlice.color }}
             >
-              <TopIcon className="h-3.5 w-3.5" />
+              <TopIcon className="h-4 w-4" />
             </span>
-            <span className="truncate text-sm font-semibold text-slate-950 dark:text-slate-100">
-              {topSlice.name}
+            <span className="min-w-0">
+              <span className="block text-[10px] font-semibold uppercase tracking-wide text-slate-400 dark:text-slate-500">
+                Top category · {topPercent}%
+              </span>
+              <span className="block truncate text-sm font-semibold text-slate-950 dark:text-slate-100">
+                {topSlice.name}
+              </span>
             </span>
           </span>
           <span className="flex shrink-0 items-center gap-1.5">
@@ -254,7 +475,7 @@ export const DailySpendingCard = memo(function DailySpendingCard({
   const axisColor = isDark ? '#94a3b8' : '#64748b'
 
   return (
-    <Card>
+    <Card className="border-slate-200/70 bg-gradient-to-br from-[#f7f9fc] via-[#ffffff] to-[#f2f6fb] dark:border-slate-400/[0.12] dark:from-[#151924] dark:via-[#141720] dark:to-[#121925]">
       <div className="flex flex-wrap items-center justify-between gap-2 p-5 pb-0">
         <div>
           <CardTitle>Daily spending</CardTitle>
