@@ -39,7 +39,7 @@ import {
   usePendingTransactions,
 } from '../hooks/usePendingTransactions'
 import { useLogRecurringTransaction, useRecurringTransactions } from '../hooks/useRecurring'
-import { useSavingsContributions } from '../hooks/useSavings'
+import { useSavingsContributions, useSavingsGoals } from '../hooks/useSavings'
 import { useTransactions } from '../hooks/useTransactions'
 import { useTheme } from '../context/ThemeContext'
 import { getCategoryIcon } from '../lib/categoryIcons'
@@ -51,6 +51,7 @@ import {
   isoDate,
   periodCutoff,
   periodDaysElapsed,
+  periodDaysRemaining,
   periodKey,
   periodLabel,
   todayISO,
@@ -89,6 +90,11 @@ const DailySpendingCard = lazy(() =>
 const MoneyLeftDetailModal = lazy(() =>
   import('../components/savings/MoneyLeftDetailModal').then((m) => ({
     default: m.MoneyLeftDetailModal,
+  })),
+)
+const NetWorthDetailModal = lazy(() =>
+  import('../components/dashboard/NetWorthDetailModal').then((m) => ({
+    default: m.NetWorthDetailModal,
   })),
 )
 const ChartDetailModal = lazy(() =>
@@ -136,6 +142,7 @@ export function Dashboard() {
   const [filterOpen, setFilterOpen] = useState(false)
   const deferredQuery = useDeferredValue(filters.search).trim().toLowerCase()
   const [moneyLeftDetailOpen, setMoneyLeftDetailOpen] = useState(false)
+  const [netWorthDetailOpen, setNetWorthDetailOpen] = useState(false)
   const [chartDetail, setChartDetail] = useState<ChartDetailSelection | null>(null)
   const [reviewingPending, setReviewingPending] = useState<PendingTransaction | null>(null)
   const [dismissingPendingId, setDismissingPendingId] = useState<string | null>(null)
@@ -159,6 +166,7 @@ export function Dashboard() {
   const { data: balances = [] } = useAccountBalances()
   const { data: budgets = [] } = useBudgets()
   const { data: categories = [] } = useCategories()
+  const { data: savingsGoals = [] } = useSavingsGoals()
   const { data: contributions = [] } = useSavingsContributions()
   const { data: pendingData } = usePendingTransactions()
   const markPendingStatus = useMarkPendingStatus()
@@ -171,6 +179,7 @@ export function Dashboard() {
   const period = resolve(periodKeyValue)
   const cutoff = periodCutoff(period, today)
   const elapsedDays = periodDaysElapsed(period, today)
+  const remainingDays = periodDaysRemaining(period, today)
 
   const twoMonthsAgo = useMemo(() => isoDate(subMonths(new Date(), 2)), [])
   const initialFrom = twoMonthsAgo
@@ -232,6 +241,60 @@ export function Dashboard() {
       }, 0),
     [balances, matchingAccountIds],
   )
+  const { totalSavings, availableNetWorth, savingsSharePercent, netWorthAccounts, netWorthGoals } =
+    useMemo(() => {
+      const balanceMap = new Map(balances.map((row) => [row.account_id, Number(row.balance)]))
+      const accountMap = new Map(accounts.map((account) => [account.id, account]))
+      const scopedAccounts = matchingAccountIds
+        ? accounts.filter((account) => matchingAccountIds.has(account.id))
+        : accounts
+      const scopedGoals = matchingAccountIds
+        ? savingsGoals.filter(
+            (goal) => goal.account_id !== null && matchingAccountIds.has(goal.account_id),
+          )
+        : savingsGoals
+      const savedByGoal = new Map<string, number>()
+      for (const contribution of contributions) {
+        savedByGoal.set(
+          contribution.goal_id,
+          (savedByGoal.get(contribution.goal_id) ?? 0) + Number(contribution.amount),
+        )
+      }
+      const savingsTotal = scopedGoals.reduce(
+        (sum, goal) => sum + (savedByGoal.get(goal.id) ?? 0),
+        0,
+      )
+      const accountRows = scopedAccounts
+        .map((account) => ({
+          id: account.id,
+          name: account.name,
+          type: account.type,
+          color: account.color,
+          archived: account.archived,
+          balance: balanceMap.get(account.id) ?? Number(account.opening_balance),
+        }))
+        .filter((account) => !account.archived || account.balance !== 0)
+        .sort((a, b) => b.balance - a.balance)
+      const goalRows = scopedGoals
+        .map((goal) => ({
+          id: goal.id,
+          name: goal.name,
+          color: goal.color,
+          saved: savedByGoal.get(goal.id) ?? 0,
+          target: Number(goal.target_amount),
+          accountName: goal.account_id ? (accountMap.get(goal.account_id)?.name ?? null) : null,
+        }))
+        .sort((a, b) => b.saved - a.saved)
+
+      return {
+        totalSavings: savingsTotal,
+        availableNetWorth: netWorth - savingsTotal,
+        savingsSharePercent:
+          netWorth > 0 ? Math.min(100, Math.max(0, (savingsTotal / netWorth) * 100)) : 0,
+        netWorthAccounts: accountRows,
+        netWorthGoals: goalRows,
+      }
+    }, [accounts, balances, contributions, savingsGoals, netWorth, matchingAccountIds])
 
   const currentPeriod = useMemo(
     () =>
@@ -488,6 +551,9 @@ export function Dashboard() {
   }, [allPeriodBudgets])
   const budgetAlerts = allPeriodBudgets.filter((budget) => budget.percent >= budget.threshold)
   const hasOverBudget = budgetAlerts.some((budget) => budget.percent > 100)
+  const hasBudgets = budgetSummary.totalAmount > 0
+  const safePerDay =
+    hasBudgets && remainingDays > 0 ? Math.max(0, budgetSummary.remaining) / remainingDays : null
 
   const dueRecurring = useMemo(() => {
     if (!periodsReady) return []
@@ -672,49 +738,109 @@ export function Dashboard() {
         dismissingId={dismissingPendingId}
       />
 
-      <div className="grid gap-4 lg:grid-cols-12">
-        <div className="order-2 lg:order-1 lg:col-span-5">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+        <div className="order-2 min-w-0 lg:order-1 lg:col-span-5">
           <Suspense fallback={<DonutSkeleton />}>
             <SpendingDonutCard
               spendingSlices={spendingSlices}
               expense={expense}
               isDark={isDark}
               money={money}
-              compactMoney={compactMoney}
               onSelectCategory={handleSelectCategory}
             />
           </Suspense>
         </div>
 
-        <div className="order-1 space-y-3.5 lg:order-2 lg:col-span-7">
-          <Card className="p-5">
-            <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0">
-                <div className="flex items-center gap-2">
-                  <p className="text-[13px] font-medium text-slate-500 dark:text-slate-400">
-                    Net worth
-                  </p>
-                  {matchingAccountIds !== null && (
-                    <Badge variant="default" className="px-2 py-0.5 text-[10px]">
-                      Filtered
-                    </Badge>
-                  )}
-                </div>
-                <p className="num mt-1 truncate font-display text-[28px] font-extrabold leading-tight tracking-tight text-slate-950 dark:text-white sm:text-[32px]">
-                  {money(netWorth)}
+        <div className="order-1 min-w-0 space-y-3.5 lg:order-2 lg:col-span-7">
+          <Card className="border-sky-200/60 bg-gradient-to-br from-[#edf5ff] via-[#f6faff] to-[#edf9f7] p-5 dark:border-sky-400/[0.14] dark:from-[#121d2e] dark:via-[#131a26] dark:to-[#101e22]">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex min-w-0 items-center gap-2">
+                <p className="text-[13px] font-medium text-slate-500 dark:text-slate-400">
+                  Net worth
                 </p>
+                {matchingAccountIds !== null && (
+                  <Badge variant="default" className="px-2 py-0.5 text-[10px]">
+                    Filtered
+                  </Badge>
+                )}
               </div>
+              <div className="flex shrink-0 items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setNetWorthDetailOpen(true)}
+                  className="cursor-pointer rounded-full bg-white/80 px-3 py-1.5 text-xs font-semibold text-slate-600 ring-1 ring-sky-900/[0.06] transition-colors hover:bg-white hover:text-slate-950 dark:bg-white/10 dark:text-slate-300 dark:ring-0 dark:hover:bg-white/15 dark:hover:text-white"
+                >
+                  Breakdown
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowBalances((current) => !current)}
+                  className="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full bg-white/80 text-slate-500 ring-1 ring-sky-900/[0.06] transition-colors hover:bg-white hover:text-slate-800 dark:bg-white/10 dark:text-slate-400 dark:ring-0 dark:hover:bg-white/15 dark:hover:text-white"
+                  aria-label={showBalances ? 'Hide balances' : 'Show balances'}
+                >
+                  {showBalances ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                </button>
+              </div>
+            </div>
+            <p className="num mt-1 truncate font-display text-[28px] font-extrabold leading-tight tracking-tight text-slate-950 dark:text-white sm:text-[32px]">
+              {money(netWorth)}
+            </p>
+
+            {netWorth > 0 && totalSavings > 0 && (
+              <div className="mt-3 flex h-1.5 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-white/10">
+                <div
+                  className="h-full bg-blue-500/75 transition-[width] duration-300"
+                  style={{ width: `${Math.max(0, 100 - savingsSharePercent)}%` }}
+                />
+                <div
+                  className="h-full bg-teal-500 transition-[width] duration-300"
+                  style={{ width: `${savingsSharePercent}%` }}
+                />
+              </div>
+            )}
+
+            <div className="mt-4 space-y-2 border-t border-sky-900/[0.08] pt-3 text-[13px] dark:border-white/[0.08]">
               <button
                 type="button"
-                onClick={() => setShowBalances((current) => !current)}
-                className="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full bg-slate-100 text-slate-500 transition-colors hover:bg-slate-200 hover:text-slate-800 dark:bg-white/10 dark:text-slate-400 dark:hover:bg-white/15 dark:hover:text-white"
-                aria-label={showBalances ? 'Hide balances' : 'Show balances'}
+                onClick={() => setNetWorthDetailOpen(true)}
+                className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-lg py-0.5 text-left transition-colors hover:text-slate-950 dark:hover:text-white"
               >
-                {showBalances ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                <span className="flex min-w-0 items-center gap-2 text-slate-500 dark:text-slate-400">
+                  <span className="h-2 w-2 shrink-0 rounded-full bg-blue-500/75" />
+                  <span className="truncate">Available</span>
+                </span>
+                <span
+                  className={cn(
+                    'num shrink-0 whitespace-nowrap font-semibold',
+                    availableNetWorth < 0
+                      ? 'text-rose-500 dark:text-rose-400'
+                      : 'text-slate-950 dark:text-slate-100',
+                  )}
+                >
+                  {money(availableNetWorth)}
+                </span>
               </button>
-            </div>
-
-            <div className="mt-4 space-y-2 border-t border-slate-100 pt-3 text-[13px] dark:border-white/[0.08]">
+              <button
+                type="button"
+                onClick={() => setNetWorthDetailOpen(true)}
+                className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-lg py-0.5 text-left transition-colors hover:text-slate-950 dark:hover:text-white"
+              >
+                <span className="flex min-w-0 items-center gap-2 text-slate-500 dark:text-slate-400">
+                  <span className="h-2 w-2 shrink-0 rounded-full bg-teal-500" />
+                  <span className="truncate">Savings</span>
+                  {netWorth > 0 && totalSavings > 0 && showBalances && (
+                    <span className="shrink-0 rounded-full bg-teal-500/12 px-1.5 py-0.5 text-[10px] font-semibold text-teal-700 dark:bg-teal-500/20 dark:text-teal-300">
+                      {Math.round(savingsSharePercent)}%
+                    </span>
+                  )}
+                </span>
+                <span className="flex shrink-0 items-center gap-1 font-semibold">
+                  <span className="num text-teal-600 dark:text-teal-400">
+                    {money(totalSavings)}
+                  </span>
+                  <ChevronRight className="h-3.5 w-3.5 text-slate-400" />
+                </span>
+              </button>
               <button
                 type="button"
                 onClick={() => navigate('/accounts')}
@@ -726,35 +852,15 @@ export function Dashboard() {
                   <ChevronRight className="h-3.5 w-3.5 text-slate-400" />
                 </span>
               </button>
-              <button
-                type="button"
-                onClick={() => setMoneyLeftDetailOpen(true)}
-                className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-lg py-0.5 text-left transition-colors hover:text-slate-950 dark:hover:text-white"
-              >
-                <span className="text-slate-500 dark:text-slate-400">Buffer</span>
-                <span className="flex items-center gap-1 font-semibold">
-                  <span
-                    className={cn(
-                      'num',
-                      moneyLeft.amount < 0
-                        ? 'text-rose-500 dark:text-rose-400'
-                        : 'text-emerald-600 dark:text-emerald-400',
-                    )}
-                  >
-                    {money(moneyLeft.amount)}
-                  </span>
-                  <ChevronRight className="h-3.5 w-3.5 text-slate-400" />
-                </span>
-              </button>
             </div>
           </Card>
 
-          <Card className="overflow-hidden p-0">
-            <div className="grid grid-cols-2 divide-x divide-slate-100 dark:divide-white/[0.08]">
+          <Card className="overflow-hidden border-slate-200/75 bg-gradient-to-r from-[#fff6f6] via-[#fcfcfe] to-[#f0f7ff] p-0 dark:border-white/[0.09] dark:from-[#1e151c] dark:via-[#161822] dark:to-[#121b29]">
+            <div className="grid grid-cols-2 divide-x divide-slate-900/[0.06] dark:divide-white/[0.08]">
               <button
                 type="button"
                 onClick={() => setChartDetail({ kind: 'expense' })}
-                className="cursor-pointer p-4 text-center transition-colors hover:bg-slate-50/80 dark:hover:bg-white/[0.03] sm:p-5"
+                className="cursor-pointer p-4 text-center transition-colors hover:bg-rose-500/[0.04] dark:hover:bg-rose-400/[0.06] sm:p-5"
               >
                 <p className="inline-flex items-center justify-center gap-1 text-xs font-medium text-slate-500 dark:text-slate-400">
                   <ArrowUp className="h-3 w-3" /> Total expenses
@@ -771,7 +877,7 @@ export function Dashboard() {
               <button
                 type="button"
                 onClick={() => setChartDetail({ kind: 'income' })}
-                className="cursor-pointer p-4 text-center transition-colors hover:bg-slate-50/80 dark:hover:bg-white/[0.03] sm:p-5"
+                className="cursor-pointer p-4 text-center transition-colors hover:bg-sky-500/[0.05] dark:hover:bg-sky-400/[0.06] sm:p-5"
               >
                 <p className="inline-flex items-center justify-center gap-1 text-xs font-medium text-slate-500 dark:text-slate-400">
                   <ArrowDown className="h-3 w-3" /> Total income
@@ -787,11 +893,106 @@ export function Dashboard() {
             </div>
           </Card>
 
-          <Card className="p-4 sm:p-5">
+          <Card className="border-emerald-200/60 bg-gradient-to-br from-[#ecf9f3] via-[#f5fcf9] to-[#eef8f7] p-4 dark:border-emerald-400/[0.14] dark:from-[#10201b] dark:via-[#121c1a] dark:to-[#11191d] sm:p-5">
+            <p className="mb-3 text-xs font-semibold text-slate-500 dark:text-slate-400">
+              Budget &amp; buffer
+            </p>
+            <div className="grid grid-cols-3 divide-x divide-emerald-900/[0.08] text-center dark:divide-white/[0.08]">
+              <button
+                type="button"
+                onClick={() => navigate('/budgets')}
+                className="min-w-0 cursor-pointer rounded-xl px-2 py-1 transition-colors hover:bg-white/65 dark:hover:bg-white/[0.05]"
+              >
+                <p className="text-[11px] font-medium text-slate-400 dark:text-slate-500">
+                  Budget left
+                </p>
+                {hasBudgets ? (
+                  <p
+                    title={money(budgetSummary.remaining)}
+                    className={cn(
+                      'num mt-1 truncate font-display text-base font-bold sm:text-lg',
+                      budgetSummary.remaining < 0
+                        ? 'text-rose-500 dark:text-rose-400'
+                        : 'text-slate-950 dark:text-white',
+                    )}
+                  >
+                    {compactMoney(budgetSummary.remaining)}
+                  </p>
+                ) : (
+                  <p className="mt-1 font-display text-base font-bold text-slate-400 sm:text-lg">
+                    —
+                  </p>
+                )}
+                <p className="mt-0.5 truncate text-[11px] text-slate-400 dark:text-slate-500">
+                  {!hasBudgets
+                    ? 'No budgets'
+                    : budgetSummary.remaining < 0
+                      ? 'over budget'
+                      : `${Math.max(0, Math.round(100 - budgetSummary.totalPercent))}% left`}
+                </p>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setMoneyLeftDetailOpen(true)}
+                className="min-w-0 cursor-pointer rounded-xl px-2 py-1 transition-colors hover:bg-white/65 dark:hover:bg-white/[0.05]"
+              >
+                <p className="text-[11px] font-medium text-slate-400 dark:text-slate-500">
+                  Buffer
+                </p>
+                <p
+                  title={money(moneyLeft.amount)}
+                  className={cn(
+                    'num mt-1 truncate font-display text-base font-bold sm:text-lg',
+                    moneyLeft.amount < 0
+                      ? 'text-rose-500 dark:text-rose-400'
+                      : 'text-emerald-600 dark:text-emerald-400',
+                  )}
+                >
+                  {compactMoney(moneyLeft.amount)}
+                </p>
+                <p className="mt-0.5 truncate text-[11px] text-slate-400 dark:text-slate-500">
+                  Tap for detail
+                </p>
+              </button>
+
+              <div className="min-w-0 px-2 py-1">
+                <p className="text-[11px] font-medium text-slate-400 dark:text-slate-500">
+                  Safe / day
+                </p>
+                {safePerDay === null ? (
+                  <p className="mt-1 font-display text-base font-bold text-slate-400 sm:text-lg">
+                    —
+                  </p>
+                ) : (
+                  <p
+                    title={money(safePerDay)}
+                    className={cn(
+                      'num mt-1 truncate font-display text-base font-bold sm:text-lg',
+                      budgetSummary.remaining < 0
+                        ? 'text-rose-500 dark:text-rose-400'
+                        : 'text-slate-950 dark:text-white',
+                    )}
+                  >
+                    {compactMoney(safePerDay)}
+                  </p>
+                )}
+                <p className="mt-0.5 truncate text-[11px] text-slate-400 dark:text-slate-500">
+                  {remainingDays === 0
+                    ? 'Period ended'
+                    : !hasBudgets
+                      ? 'Set budgets'
+                      : `${remainingDays}d left`}
+                </p>
+              </div>
+            </div>
+          </Card>
+
+          <Card className="border-orange-200/55 bg-gradient-to-br from-[#fff6ee] via-[#fffaf5] to-[#fef4f3] p-4 dark:border-amber-400/[0.13] dark:from-[#211815] dark:via-[#1b1617] dark:to-[#1d1519] sm:p-5">
             <p className="mb-3 text-xs font-semibold text-slate-500 dark:text-slate-400">
               Expense
             </p>
-            <div className="grid grid-cols-3 divide-x divide-slate-100 text-center dark:divide-white/[0.08]">
+            <div className="grid grid-cols-3 divide-x divide-orange-900/[0.08] text-center dark:divide-white/[0.08]">
               <div className="min-w-0 px-2">
                 <p className="text-[11px] font-medium text-slate-400 dark:text-slate-500">Today</p>
                 <p
@@ -863,7 +1064,7 @@ export function Dashboard() {
       </div>
 
       {dueRecurring.length > 0 && (
-        <Card className="mt-4">
+        <Card className="mt-4 border-amber-200/60 bg-gradient-to-br from-[#fffbf0] via-[#fffdf7] to-[#fff6ea] dark:border-amber-400/[0.14] dark:from-[#211c13] dark:via-[#1a1815] dark:to-[#1e1713]">
           <div className="flex flex-wrap items-center justify-between gap-2 p-5 pb-3">
             <div className="flex items-center gap-2">
               <CardTitle className="flex items-center gap-2">
@@ -876,7 +1077,7 @@ export function Dashboard() {
             </Button>
           </div>
           <CardContent className="pt-0">
-            <div className="divide-y divide-slate-100 dark:divide-white/[0.08]">
+            <div className="divide-y divide-amber-900/[0.08] dark:divide-white/[0.08]">
               {dueRecurring.slice(0, 4).map(({ item, dueDate }) => (
                 <div
                   key={item.id}
@@ -933,8 +1134,8 @@ export function Dashboard() {
         </Card>
       )}
 
-      <div className="mt-4 grid gap-4 lg:grid-cols-2">
-        <div className="space-y-3">
+      <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <div className="min-w-0 space-y-3">
           <div className="flex items-center justify-between px-1">
             <div className="flex items-center gap-2">
               <h2 className="font-display text-[15px] font-bold tracking-tight text-slate-950 dark:text-slate-100">
@@ -959,7 +1160,7 @@ export function Dashboard() {
             </Button>
           </div>
 
-          <Card className="p-4 sm:p-5">
+          <Card className="border-teal-200/55 bg-gradient-to-br from-[#eefaf8] via-[#f7fdfc] to-[#f1f8fc] p-4 dark:border-teal-400/[0.13] dark:from-[#101e22] dark:via-[#121b20] dark:to-[#131922] sm:p-5">
             {budgetHealth.length === 0 ? (
               hasActiveFilters && hasAnyPeriodBudgets ? (
                 <EmptyState
@@ -984,7 +1185,7 @@ export function Dashboard() {
               )
             ) : (
               <div>
-                <div className="border-b border-slate-100 pb-4 dark:border-white/[0.08]">
+                <div className="border-b border-teal-900/[0.08] pb-4 dark:border-white/[0.08]">
                   <div className="flex items-start justify-between gap-3">
                     <div>
                       <p className="text-xs font-semibold text-slate-950 dark:text-slate-100">
@@ -1054,7 +1255,7 @@ export function Dashboard() {
                             color: budget.color,
                           })
                         }
-                        className="-mx-2 flex w-[calc(100%+1rem)] cursor-pointer flex-col rounded-2xl px-2 py-1.5 text-left transition-colors hover:bg-slate-50/90 dark:hover:bg-white/[0.03]"
+                        className="-mx-2 flex w-[calc(100%+1rem)] cursor-pointer flex-col rounded-2xl px-2 py-1.5 text-left transition-colors hover:bg-white/65 dark:hover:bg-white/[0.04]"
                       >
                         <div className="flex items-center justify-between gap-2.5">
                           <div className="flex min-w-0 items-center gap-2.5">
@@ -1115,7 +1316,7 @@ export function Dashboard() {
           </Card>
         </div>
 
-        <div className="space-y-3">
+        <div className="min-w-0 space-y-3">
           <div className="flex items-center justify-between px-1">
             <h2 className="font-display text-[15px] font-bold tracking-tight text-slate-950 dark:text-slate-100">
               Recent transactions
@@ -1126,7 +1327,7 @@ export function Dashboard() {
           </div>
 
           {recentGroups.length === 0 ? (
-            <Card className="p-5">
+            <Card className="border-slate-200/75 bg-gradient-to-b from-white to-[#f8f9fd] p-5 dark:border-white/[0.09] dark:from-[#171923] dark:to-[#141620]">
               {hasActiveFilters ? (
                 <EmptyState
                   title="No matching transactions"
@@ -1165,7 +1366,7 @@ export function Dashboard() {
                         : HIDDEN_AMOUNT}
                     </span>
                   </div>
-                  <Card className="divide-y divide-slate-100 rounded-[22px] px-4 dark:divide-white/[0.08]">
+                  <Card className="divide-y divide-slate-100 overflow-hidden rounded-[22px] border-slate-200/75 bg-gradient-to-b from-white to-[#f8f9fd] px-4 dark:divide-white/[0.08] dark:border-white/[0.09] dark:from-[#171923] dark:to-[#141620]">
                     {group.items.map((transaction) => (
                       <TransactionItem
                         key={transaction.id}
@@ -1189,6 +1390,29 @@ export function Dashboard() {
             onClose={() => setMoneyLeftDetailOpen(false)}
             moneyLeft={moneyLeft}
             formatAmount={money}
+          />
+        </Suspense>
+      )}
+
+      {netWorthDetailOpen && (
+        <Suspense fallback={null}>
+          <NetWorthDetailModal
+            open={netWorthDetailOpen}
+            onClose={() => setNetWorthDetailOpen(false)}
+            netWorth={netWorth}
+            totalSavings={totalSavings}
+            accounts={netWorthAccounts}
+            goals={netWorthGoals}
+            hideAmount={!showBalances}
+            formatAmount={money}
+            onOpenAccounts={() => {
+              setNetWorthDetailOpen(false)
+              navigate('/accounts')
+            }}
+            onOpenSavings={() => {
+              setNetWorthDetailOpen(false)
+              navigate('/savings')
+            }}
           />
         </Suspense>
       )}
